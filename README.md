@@ -2,7 +2,9 @@
 
 A team-built meal-planning web application for students cooking for themselves. Plan a week from stored recipes, use pantry ingredients, and turn the plan into an aggregated shopping list.
 
-I worked on myChef with Ayush Chandra, Sam Tewari, and Tanish Mittal for CS 222 at the University of Illinois Urbana-Champaign in Spring 2026. We built it around planning meals, keeping track of pantry ingredients, and putting together a shopping list. This repository keeps our original team history as I continue working on the project.
+I worked on myChef with Ayush Chandra, Sam Tewari, and Tanish Mittal for CS 222 at the University of Illinois Urbana-Champaign in Spring 2026. My work focused on frontend flows and shopping-list logic: matching ingredient names, aggregating quantities, and supporting manual items. This repository preserves our team history and contribution notes.
+
+[October 2026 verification](docs/verification.md) covered **12 successful local API checks** and the browser flow from registration through meal planning, meal swaps, and saved shopping data. This is a local course prototype.
 
 ## Implemented scope
 
