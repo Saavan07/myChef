@@ -46,7 +46,17 @@ To try two accounts, start the web app below. A Debug build in Simulator can sig
 
 ## Run the web app
 
-Use Node.js 24, npm and Docker Compose with Docker running. From the repository root, run the following commands.
+With Docker Desktop running, open a terminal in the repository root and run this command.
+
+```sh
+docker compose up --build -d --wait
+```
+
+Open [myChef on localhost](http://127.0.0.1:4000/) and select **Try a sample week** or create an account. The sample expires in 24 hours unless you save it. Both services run locally. The web container starts without external API keys. Run `docker compose down` to stop it and retain your kitchen. On a Mac, you can also double-click [Start-myChef.command](Start-myChef.command) in Finder after cloning. Use `docker compose up --build -d --wait` again after updating the code.
+
+### Run from source
+
+For frontend or server development, stop the web container, then use Node.js 24, npm and Docker Compose.
 
 ```sh
 npm ci
@@ -55,7 +65,7 @@ cp -n backend/.env.example backend/.env
 npm start
 ```
 
-Open [myChef on localhost](http://127.0.0.1:4000/) and select **Try a sample week** or create an account. The sample expires in 24 hours unless you save it. Express serves both the React app and the API. MySQL 8.4 uses `127.0.0.1:23316`. The example credentials are for local development only. Back up any existing database before starting the automatic migration.
+Express serves both the React app and the API at [the same address](http://127.0.0.1:4000/). Both launch options share the same local database. MySQL 8.4 uses `127.0.0.1:23316`. The example credentials are for local development only. Back up any existing database before starting the automatic migration.
 
 Stop the app with Control-C. Stop MySQL and keep your data with `docker compose -p mychef-cooking-week -f compose.local.yml down`.
 
@@ -63,7 +73,10 @@ The local helper supports specific requests and runs without an AI service. AI s
 
 ## Check the build
 
+Use Node.js 24 and Docker for these checks.
+
 ```sh
+npm ci
 npm run check
 npm run ios:check
 npx playwright install chromium

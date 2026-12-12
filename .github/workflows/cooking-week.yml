@@ -37,6 +37,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - run: docker compose config --quiet
       - run: npm ci
       - run: npm --prefix frontend ci
       - run: npm run check

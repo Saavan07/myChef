@@ -7,6 +7,7 @@ I tested the December 12, 2026 build on macOS with Node 24.24, MySQL 8.4, Chrome
 | Check | What I verified |
 | --- | --- |
 | TypeScript and [89 automated tests](../tests) | Strict type checking, application rules, dated plans, dietary conflicts, quantities, receipts, timer commands, nutrition, budgets, recipe cards, recovery and comparison with the bundled iPhone rules. |
+| [Docker launcher](../Start-myChef.command) | Built for Linux arm64, started the app on loopback, repeated the API and browser suites against the container and checked that the Mac launcher reused the existing development database. No host Node installation is needed to run it. |
 | [Migration](../scripts/migration-check.cjs) | Built the older schema, upgraded a legacy password, kept the pantry, favorites and old plan, checked the original catalog archive and ran migration twice. |
 | 322 requests against a real MySQL database | [88 account and planning requests](../scripts/smoke-local.mjs), [61 shopping and cooking requests](../scripts/kitchen-cycle-local.mjs), [28 assistant requests](../scripts/assistant-check.mjs) and [145 kitchen and sharing requests](../scripts/kitchen-plus.mjs). The assistant provider was simulated. |
 | [Usage accounting](../scripts/usage-check.cjs) | Simulated simultaneous reservations, daily limits across features and users, missing usage, account deletion and cost estimates with supplied token rates. |
