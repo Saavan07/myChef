@@ -102,6 +102,7 @@ struct AppShell: View {
       case .manage: ManagePlan(k: k)
       case .studio(let c): StudioScreen(k: k, initial: c)
       case .companion: CompanionScreen(k: k)
+      case .savings: CompanionScreen(k: k, savings: true)
       case .cook(let entry): CookScreen(entry: entry)
       case .pantry: PantryScreen(k: k)
       case .stock(let id): StockForm(k: k, stock: k.pantry.first { $0.id == id }, extra: false)

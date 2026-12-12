@@ -1,6 +1,6 @@
 import { food } from "./api";
 import { planCode } from "./cards";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Plus,
   CalendarDays,
@@ -1032,7 +1032,7 @@ type Suggestion = {
   }[];
 };
 type Message = { role: "user" | "assistant"; content: string };
-export function Helper() {
+export function Helper({ savings = false }: { savings?: boolean }) {
   const {
     kitchen: k,
     planPath,
@@ -1046,7 +1046,7 @@ export function Helper() {
     busy,
   } = useSigned();
   const p = k.plan;
-  const [text, type] = useState(""),
+  const [text, type] = useState(savings ? "Find a cheaper swap" : ""),
     [result, display] = useState<Suggestion | null>(null),
     [ai, enable] = useState(false);
   const [conversation, setConversation] = useState<Message[]>([]),
@@ -1056,6 +1056,13 @@ export function Helper() {
       day: string;
       version: number;
     } | null>(null);
+  const auto = useRef(savings);
+  useEffect(() => {
+    if (auto.current) {
+      auto.current = false;
+      ask();
+    }
+  }, []);
   function ask() {
     const message = text.trim();
     if (!message) return;
@@ -1205,7 +1212,9 @@ export function Helper() {
           : [
               quick,
               "Plan 5 vegan dinners for 2 under $35 with leftovers",
-              ...(p ? ["Add 2 cups of rice to my list"] : []),
+              ...(p
+                ? ["Find a cheaper swap", "Add 2 cups of rice to my list"]
+                : []),
               "Use my pantry",
               "What groceries do I need?",
               "Make a bowl with chickpeas and spinach",

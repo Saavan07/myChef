@@ -135,6 +135,25 @@ import XCTest
     let removed = try await store.device.image(second)
     XCTAssertNil(removed)
   }
+  func testUpdatingPriceSourceAndFindingCheaperDinner() async throws {
+    let p = try await prepare()
+    try await store.write(
+      p.path, method: "PATCH", fields: ["version": p.version, "action": "store", "store": NSNull()])
+    try await store.refresh(p.id)
+    XCTAssertNil(store.plan?.store)
+    XCTAssertEqual(store.kitchen?.list?.estimate?.recorded, 0)
+    let list = try XCTUnwrap(store.kitchen?.list?.estimate?.cents)
+    var fields: [String: Any] = [
+      "message": "Find a cheaper swap", "plan_id": p.id, "local_date": day,
+    ]
+    let review: Suggestion = try await store.request("/companion", method: "POST", fields: fields)
+    fields["recipe_id"] = try XCTUnwrap(review.recipes.first?.id)
+    fields["operation_id"] = UUID().uuidString
+    fields["proposal_id"] = try XCTUnwrap(review.proposalId)
+    try await store.write("/companion/apply", fields: fields)
+    try await store.refresh(p.id)
+    XCTAssertLessThan(try XCTUnwrap(store.kitchen?.list?.estimate?.cents), list)
+  }
   func testHelperCanRebuildOneIngredientWithLeftovers() async throws {
     let p = try await prepare()
     var request: [String: Any] = [

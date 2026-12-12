@@ -3,6 +3,8 @@ import SwiftUI
 struct CompanionScreen: View {
   @Environment(KitchenStore.self) private var store
   let k: Kitchen
+  var savings = false
+  @State private var started = false
   @State private var message = ""
   @State private var previous = ""
   @State private var result: Suggestion?
@@ -126,7 +128,13 @@ struct CompanionScreen: View {
         Text("Retry the same message to check the existing request.").hint()
       }
       Button("Review dietary settings") { store.show(.diet) }.font(.callout)
-    }.navigationTitle("Ask myChef")
+    }.navigationTitle("Ask myChef").onAppear {
+      if savings && !started {
+        started = true
+        message = "Find a cheaper swap"
+        ask()
+      }
+    }
   }
   var examples: [String] {
     var list =
@@ -137,6 +145,7 @@ struct CompanionScreen: View {
         "Make a bowl with chickpeas and spinach", "Use my pantry",
       ]
     if !ai && k.plan != nil {
+      list.append("Find a cheaper swap")
       list.append("Add 2 cups of rice to my list")
       list.append("What do I still need to buy?")
     }

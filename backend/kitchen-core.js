@@ -304,10 +304,19 @@ function editPlan(user, plan, payload, all, events) {
     if (!entry || typeof payload.locked !== "boolean")
       throw new d.InputError("Choose a cooking day to keep.");
     entry.locked = payload.locked;
+  } else if (payload.action === "store") {
+    const name = payload.store;
+    if (
+      name !== null &&
+      (typeof name !== "string" ||
+        !user.kitchen.prices.some((i) => i.store === name))
+    )
+      throw new d.InputError("Select a saved store or use example prices.");
+    plan.store = name;
   } else if (payload.action === "replan") {
     m.replan(plan, user, all, events);
   } else throw new d.InputError("Unknown plan change.");
-  if (payload.action !== "lock") plan.checked = [];
+  if (!["lock", "store"].includes(payload.action)) plan.checked = [];
   plan.version++;
   return d.syncPlan(plan);
 }

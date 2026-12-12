@@ -82,9 +82,9 @@ export function useFetch<T>(path: string, period = 0) {
           fail("");
         }
       } catch (e) {
-        if (active) {
+        if (active && running.current === request) {
           fail(readable(e));
-          if (e instanceof ApiError && [403, 404, 422].includes(e.status))
+          if (e instanceof ApiError && [401, 403, 404, 422].includes(e.status))
             set(null);
         }
       }

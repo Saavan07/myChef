@@ -143,7 +143,21 @@ await withBrowser(async (client) => {
     await sheet("Save observation");
     await text("Store observation saved.");
     await sheet("Close");
+    await click("Use Corner Market prices");
+    await text("Using these prices");
+    const priced = await kitchen();
+    assert.equal(priced.plan.store, "Corner Market");
+    assert.deepEqual(priced.plan.recipe_ids, plan.recipe_ids);
+    assert.equal(priced.plan.checked.length, 1);
+    assert(
+      priced.list.shopping_list_items.some(
+        (i) => i.name === "rice" && i.packages,
+      ),
+    );
     await layout("shopping");
+    await click("Use example prices");
+    await button("Use Corner Market prices").waitFor();
+    assert.equal((await kitchen()).plan.store, null);
     await click("Review purchases");
     await field("Bought apple").fill("3");
     await sheet("Add to pantry");

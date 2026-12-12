@@ -356,6 +356,12 @@ function ShoppingRow({ item: i }: { item: ListItem }) {
             ? "Out of stock"
             : money(i.cents) + (i.source === "example" ? " est." : "")}
         </small>
+        {i.packages != null && (
+          <small>
+            {i.packages} {i.packages === 1 ? "pack" : "packs"} at{" "}
+            {money(i.pack_cents ?? null)}
+          </small>
+        )}
       </div>
       {i.manual && (
         <button
@@ -378,7 +384,16 @@ function ShoppingRow({ item: i }: { item: ListItem }) {
   );
 }
 export function Shopping() {
-  const { kitchen: k, open, go, run, notify } = useSigned();
+  const {
+    kitchen: k,
+    open,
+    go,
+    run,
+    notify,
+    save,
+    planPath,
+    busy,
+  } = useSigned();
   const p = k.plan,
     list = k.list;
   const items = list?.shopping_list_items || [],
@@ -388,6 +403,14 @@ export function Shopping() {
     ...new Set(items.map((i) => (i.manual ? "Extras" : i.aisle))),
   ].sort();
   const estimate = list?.estimate;
+  const chooseStore = (store: string | null) =>
+    p &&
+    save(
+      planPath,
+      "PATCH",
+      { action: "store", version: p.version, store },
+      "Updated prices. Your dinners and checkmarks stayed the same.",
+    );
   const over = !!(
     p?.budget_cents &&
     estimate &&
@@ -593,6 +616,9 @@ export function Shopping() {
                       ? " / " + estimate.unavailable + " out of stock"
                       : ""}
                   </p>
+                  {estimate.package_total != null && estimate.recorded > 0 && (
+                    <p>{money(estimate.package_total)} for whole packages</p>
+                  )}
                   {p.budget_cents != null && (
                     <p>
                       {over ? "Over" : "Target"} {money(p.budget_cents)}
@@ -608,10 +634,38 @@ export function Shopping() {
                   </small>
                 </div>
               )}
+              {estimate &&
+                !estimate.unpriced &&
+                estimate.cents > 0 &&
+                p.entries.some(
+                  (e) =>
+                    e.kind === "cook" &&
+                    !e.locked &&
+                    !p.completions?.[e.id] &&
+                    !p.progress?.[e.id],
+                ) && (
+                  <button
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => open({ kind: "helper", savings: true })}
+                  >
+                    Find a cheaper swap
+                    <ChevronRight />
+                  </button>
+                )}
               <div className="inset stack">
                 <h3>Compare stores</h3>
+                {p.store && (
+                  <button
+                    className="link"
+                    disabled={busy}
+                    onClick={() => chooseStore(null)}
+                  >
+                    Use example prices
+                  </button>
+                )}
                 {list.comparisons.map((q) => (
-                  <div key={q.store}>
+                  <div className="stack" key={q.store}>
                     <div className="between">
                       <b>{q.store}</b>
                       <b>
@@ -625,7 +679,21 @@ export function Shopping() {
                       {q.package_total != null
                         ? " / " + money(q.package_total) + " for packages"
                         : ""}
+                      {q.unavailable
+                        ? " / " + q.unavailable + " unavailable"
+                        : ""}
                     </small>
+                    {q.store === p.store ? (
+                      <b>Using these prices</b>
+                    ) : (
+                      <button
+                        className="link"
+                        disabled={busy}
+                        onClick={() => chooseStore(q.store)}
+                      >
+                        Use {q.store} prices
+                      </button>
+                    )}
                   </div>
                 ))}
                 <p>

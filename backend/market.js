@@ -1,5 +1,6 @@
 const d = require("./meal-domain");
 const foods = require("./foods.json");
+const budgetSearch = require("./budget");
 
 const cuisines = {
   Italian: ["r1", "d5", "n04", "n11", "n15"],
@@ -75,12 +76,29 @@ function price(item, prices = [], store = null) {
     source: obs ? "recorded" : cents == null ? "unknown" : "example",
     unavailable: obs?.stock === "unavailable",
     packages:
-      obs && cents != null ? Math.ceil(amount / obs.quantity - 1e-8) : null,
+      obs && cents != null
+        ? Math.max(1, Math.ceil(amount / obs.quantity - 1e-12))
+        : null,
     pack_cents: obs?.cents ?? null,
   };
 }
 function quote(items, prices, store = null) {
   const rows = items.map((i) => price(i, prices, store));
+  // An extra and a recipe may share the same retail package. Round only
+  // after combining compatible amounts. Keep the two checklist rows separate.
+  const boxes = new Map();
+  for (const i of rows) {
+    if (i.packages == null) continue;
+    const key = d.ingredientKey(i);
+    const group = boxes.get(key);
+    if (group) group.quantity += convert(i, group.unit);
+    else boxes.set(key, { name: i.name, quantity: i.quantity, unit: i.unit });
+  }
+  let packed = 0;
+  for (const item of boxes.values()) {
+    const cost = price(item, prices, store);
+    packed += cost.packages * cost.pack_cents;
+  }
   return {
     store,
     items: rows,
@@ -90,9 +108,7 @@ function quote(items, prices, store = null) {
     examples: rows.filter((i) => i.source === "example").length,
     recorded: rows.filter((i) => i.source === "recorded" && i.cents != null)
       .length,
-    package_total: rows.every((i) => i.packages != null)
-      ? rows.reduce((s, i) => s + i.packages * i.pack_cents, 0)
-      : null,
+    package_total: rows.every((i) => i.packages != null) ? packed : null,
   };
 }
 function evaluate(
@@ -366,6 +382,15 @@ function generate(payload, user, all, history = []) {
     if (remaining != null) remaining -= choice.facts.missing_cents || 0;
   }
   Object.assign(plan, { goal, cuisines: flavors, store, budget_cents: budget });
+  if (!payload.recipe_ids)
+    budgetSearch.improve(
+      user,
+      plan,
+      all,
+      candidates,
+      pinned ? cook.slice(1) : cook,
+      price,
+    );
   return d.syncPlan(plan);
 }
 // Reserve stock for kept dinners first. A meal that's already been cooked
@@ -437,6 +462,7 @@ function replan(plan, user, all, history = []) {
     used.push(entry.recipe_id);
     reserve(choice.facts);
   }
+  budgetSearch.improve(user, plan, all, candidates, open, price);
   return d.syncPlan(plan);
 }
 function details(recipe) {

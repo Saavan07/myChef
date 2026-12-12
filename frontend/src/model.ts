@@ -245,12 +245,12 @@ export type Modal =
         | "more"
         | "price"
         | "stores"
-        | "helper"
         | "manage"
         | "privacy"
         | "buy"
         | "confirmGuest";
     }
+  | { kind: "helper"; savings?: boolean }
   | { kind: "recipe"; recipe: Recipe }
   | {
       kind: "planner";

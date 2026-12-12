@@ -110,6 +110,89 @@ function previewChanges(user, plan, entry, ideas, all) {
     return { ...idea, changes: difference(before, after) };
   });
 }
+function cheaper(user, plan, all) {
+  if (!plan)
+    return answer("Plan a dinner first so I can compare grocery lists.");
+  user = d.forPlan(user, plan);
+  const before = k.shop(plan, user, all);
+  if (before.warnings.length) return answer(before.warnings[0]);
+  if (before.estimate.unpriced)
+    return answer(
+      "I can't compare complete totals yet. Check your unpriced or unavailable items in Shopping.",
+    );
+  const options = plan.entries.filter(
+    (entry) =>
+      entry.kind === "cook" &&
+      !entry.locked &&
+      !plan.completions?.[entry.id] &&
+      !plan.progress?.[entry.id],
+  );
+  if (!options.length)
+    return answer(
+      "All cooking days are kept, started or finished. I left them alone.",
+    );
+  const cart = require("./budget").basket(user, plan, all, m.price);
+  const choices = d.matchingRecipes(all, user, plan.max_minutes);
+  const move = cart.best(options, choices);
+  if (!move)
+    return answer(
+      "I couldn't lower the grocery total in one swap without repeating a dinner. Your plan is unchanged.",
+    );
+  const { entry, dish, previous } = move;
+  const article = m.replacementOptions(user, plan, entry, all);
+  const details = m.evaluate(
+    dish,
+    user,
+    entry.servings,
+    article.stock,
+    plan.store,
+  );
+  const ideas = previewChanges(
+    user,
+    plan,
+    entry,
+    [
+      {
+        id: dish.id,
+        reasons: [dish.cuisine + " dinner"],
+        missing_cents: details.missing_cents,
+        servings: entry.servings,
+      },
+    ],
+    all,
+  );
+  const delta = ideas[0].changes.delta_cents;
+  if (delta == null || delta >= 0)
+    return answer("I couldn't verify a lower total. Your plan is unchanged.");
+  return stamp(
+    {
+      action: "swap",
+      entry_id: entry.id,
+      version: plan.version,
+      message:
+        "Swap " +
+        previous.name +
+        " on " +
+        entry.date +
+        " for " +
+        dish.name +
+        " to save an estimated " +
+        dollar(-delta) +
+        " on your list." +
+        (plan.entries.some((e) => e.source_entry_id === entry.id)
+          ? " Its leftover night changes too."
+          : "") +
+        " I used your pantry and " +
+        (plan.store
+          ? "your recorded prices where available, plus example prices."
+          : "example prices.") +
+        " Whole packages may cost more.",
+      recipes: ideas,
+    },
+    user,
+    plan,
+  );
+}
 function extraRequest(raw, user, plan, all) {
   if (!/^(?:please )?(?:add|put|buy|pick up)\b/.test(raw)) return null;
   if (!plan)
@@ -499,6 +582,7 @@ function confirm(payload, user, all, history, preview) {
 module.exports = {
   stamp,
   previewChanges,
+  cheaper,
   extraRequest,
   draftRequest,
   confirm,

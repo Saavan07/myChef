@@ -37,6 +37,11 @@ struct ShoppingScreen: View {
           Button("Review dinners") { store.go(.planner) }.buttonStyle(.chef())
         } else {
           summary(list, p)
+          if let quote = list.estimate, quote.cents > 0, quote.unpriced == 0,
+            p.entries.contains(where: { p.editable($0) && p.progress?[$0.id] == nil })
+          {
+            Button("Find a cheaper swap") { store.show(.savings) }.buttonStyle(.chef(.soft))
+          }
           if !list.shoppingListItems.isEmpty {
             HStack {
               Button {
@@ -97,7 +102,7 @@ struct ShoppingScreen: View {
               }
             }.panel()
           }
-          compare(list)
+          compare(list, p)
         }
       } else {
         ContentUnavailableView {
@@ -136,6 +141,9 @@ struct ShoppingScreen: View {
           Text(quote.price).font(.titleFace(.largeTitle))
           Spacer()
           Text(quote.store ?? "Example prices").font(.subheadline.weight(.semibold))
+        }
+        if let packages = quote.packageTotal, quote.recorded > 0 {
+          Text(KitchenFormat.price(packages) + " for whole packages").font(.subheadline.bold())
         }
         if let target = p.budgetCents {
           Text(
@@ -197,9 +205,19 @@ struct ShoppingScreen: View {
       }
     }
   }
-  @ViewBuilder func compare(_ list: GroceryList) -> some View {
+  private func changePrices(_ plan: Plan, _ storeName: String?) {
+    let value: Any = storeName as Any? ?? NSNull()
+    store.change(
+      plan.path, ["action": "store", "version": plan.version, "store": value], method: "PATCH",
+      notice: "Updated prices. Your dinners and checkmarks stayed the same.")
+  }
+  @ViewBuilder func compare(_ list: GroceryList, _ p: Plan) -> some View {
     VStack(alignment: .leading, spacing: 12) {
       Text("Compare stores").chefTitle()
+      if p.store != nil {
+        Button("Use example prices") { changePrices(p, nil) }.font(.callout.bold()).disabled(
+          store.busy)
+      }
       if list.comparisons.isEmpty {
         Text("Record prices you see to compare stores using this shopping list.").hint()
       }
@@ -212,7 +230,14 @@ struct ShoppingScreen: View {
         Text("\(quote.recorded) recorded, \(quote.examples) example, \(quote.unpriced) missing")
           .hint()
         if let full = quote.packageTotal {
-          Text("Full packages: " + KitchenFormat.price(full)).hint()
+          Text(KitchenFormat.price(full) + " for whole packages").hint()
+        }
+        if quote.unavailable > 0 { Text("\(quote.unavailable) unavailable").hint() }
+        if quote.store == p.store {
+          Text("Using these prices").hint()
+        } else if let name = quote.store {
+          Button("Use " + name + " prices") { changePrices(p, name) }.font(.callout.bold())
+            .disabled(store.busy)
         }
       }
       HStack {

@@ -87,6 +87,18 @@ await withBrowser(async (client) => {
   await guest.sheet("Save my copy");
   await guest.closed();
   assert.equal(await guest.page.locator(".plan-row").count(), 5);
+  await guest.nav("Shopping");
+  await guest.click("Find a cheaper swap");
+  await guest.text(/to save an estimated/, guest.dialog);
+  await guest.dialog
+    .locator("summary")
+    .filter({ hasText: "Shopping changes" })
+    .click();
+  await guest.text(/Estimated list/, guest.dialog);
+  await guest.layout("cheaper");
+  await guest.sheet(/^Swap to /);
+  await guest.closed();
+  await guest.text("Meal planner");
   await owner.nav("Friends");
   await owner.click("Refresh");
   await owner.text(/Making this tomorrow!/);
@@ -96,8 +108,12 @@ await withBrowser(async (client) => {
   guest.page.once("dialog", (d) => d.accept());
   await guest.click("Block");
   await guest.text("Blocked");
-  await owner.sheet("Refresh list");
-  await owner.text(/connection or share is unavailable/);
+  // Keep the list visible and wait for its five-second poll. Revocation may
+  // have already removed the refresh button before the other tab returns.
+  await owner.page.bringToFront();
+  await owner.dialog
+    .getByText(/connection or share is unavailable/)
+    .waitFor({ timeout: 30000 });
   assert.equal(await owner.dialog.getByRole("checkbox").count(), 0);
   console.log(
     "Two browser sessions passed guest conversion, friend requests, live list collaboration, replies, recipe adoption and access revocation.",

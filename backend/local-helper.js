@@ -50,6 +50,12 @@ function local(payload, user, plan, all, history = []) {
     .toLowerCase()
     .replace(/[?.!]+$/g, "")
     .replace(/\s+/g, " ");
+  if (
+    /^(?:please )?(?:(?:find|show|suggest) (?:me )?(?:a |one |the )?cheaper (?:swap|dinner|meal)|(?:lower|reduce|cut) (?:my |the )?(?:grocery|shopping) (?:cost|bill|total)|make (?:my |this )?(?:plan|week) cheaper|save money)$/.test(
+      raw,
+    )
+  )
+    return requests.cheaper(user, plan, all);
   const direct =
     requests.extraRequest(raw, d.forPlan(user, plan), plan, all) ||
     requests.draftRequest(raw, user, plan, all, today, history);

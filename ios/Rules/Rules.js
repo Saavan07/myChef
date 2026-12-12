@@ -1880,12 +1880,119 @@ var myChefRules = (() => {
     }
   });
 
+  // backend/budget.js
+  var require_budget = __commonJS({
+    "backend/budget.js"(exports, module) {
+      "use strict";
+      var d = require_meal_domain();
+      function basket(user, plan, recipes, price) {
+        const byId = new Map(recipes.map((r) => [r.id, r]));
+        const ingredients = /* @__PURE__ */ new Map();
+        const prices = /* @__PURE__ */ new Map();
+        const scale = (i) => d.units[i.unit][1];
+        for (const p of user.kitchen?.prices || []) {
+          if (p.store === plan.store) prices.set(d.ingredientKey(p), [p]);
+        }
+        for (const r of recipes) {
+          ingredients.set(
+            r.id,
+            r.ingredients.map((i) => ({
+              key: d.ingredientKey(i),
+              item: i,
+              amount: i.quantity * scale(i) / r.base_servings
+            }))
+          );
+        }
+        const stock = /* @__PURE__ */ new Map();
+        for (const p of user.pantry || []) {
+          if (!p.quantity) continue;
+          const id = d.ingredientKey(p);
+          stock.set(id, (stock.get(id) || 0) + p.quantity * scale(p));
+        }
+        const batches = plan.entries.filter(
+          (e) => e.kind === "cook" && !plan.completions?.[e.id]
+        );
+        const extra = (user.shopping_list_items || []).map(
+          (i) => price(i, prices.get(d.ingredientKey(i)) || [], plan.store)
+        );
+        const fixed = extra.reduce((n, i) => n + (i.cents || 0), 0);
+        const missing = extra.filter((i) => i.cents == null).length;
+        function total(target, dish) {
+          const rows = /* @__PURE__ */ new Map();
+          for (const e of batches) {
+            const needs = ingredients.get(e === target ? dish.id : e.recipe_id);
+            if (!needs) return null;
+            for (const { key, item, amount: amount2 } of needs) {
+              const row = rows.get(key);
+              if (row) row.quantity += amount2 * e.servings;
+              else rows.set(key, { item, quantity: amount2 * e.servings });
+            }
+          }
+          let cents = fixed;
+          for (const [key, { item, quantity }] of rows) {
+            const amount2 = (quantity - (stock.get(key) || 0)) / scale(item);
+            if (amount2 <= 1e-6) continue;
+            const cost = price(
+              { ...item, quantity: d.round(amount2) },
+              prices.get(key) || [],
+              plan.store
+            ).cents;
+            if (cost == null) return null;
+            cents += cost;
+          }
+          return cents;
+        }
+        function best(open, pool, threshold = null) {
+          const before = total();
+          if (before == null || before <= 0 || threshold != null && before <= threshold)
+            return null;
+          const used = new Set(batches.map((e) => e.recipe_id));
+          let found = null;
+          for (const entry of open) {
+            if (!batches.includes(entry) || entry.locked || plan.progress?.[entry.id])
+              continue;
+            for (const dish of pool) {
+              if (used.has(dish.id)) continue;
+              const after = total(entry, dish);
+              if (after == null || after >= before) continue;
+              const rank = threshold != null && after <= threshold ? threshold - after : after + (threshold || 0);
+              if (!found || rank < found.rank || rank === found.rank && dish.id < found.dish.id)
+                found = {
+                  entry,
+                  previous: byId.get(entry.recipe_id),
+                  dish,
+                  before,
+                  after,
+                  rank
+                };
+            }
+          }
+          return found;
+        }
+        return { total, best, missing };
+      }
+      function improve(user, plan, all, pool, open, price) {
+        if (plan.budget_cents == null || !open.length) return;
+        const cart = basket(user, plan, all, price);
+        const remaining = [...open];
+        while (remaining.length) {
+          const change = cart.best(remaining, pool, plan.budget_cents);
+          if (!change) break;
+          change.entry.recipe_id = change.dish.id;
+          remaining.splice(remaining.indexOf(change.entry), 1);
+        }
+      }
+      module.exports = { basket, improve };
+    }
+  });
+
   // backend/market.js
   var require_market = __commonJS({
     "backend/market.js"(exports, module) {
       "use strict";
       var d = require_meal_domain();
       var foods = require_foods();
+      var budgetSearch = require_budget();
       var cuisines = {
         Italian: ["r1", "d5", "n04", "n11", "n15"],
         "East Asian": ["r4", "d8", "n06", "n12"],
@@ -1948,12 +2055,25 @@ var myChefRules = (() => {
           cents,
           source: obs ? "recorded" : cents == null ? "unknown" : "example",
           unavailable: obs?.stock === "unavailable",
-          packages: obs && cents != null ? Math.ceil(amount2 / obs.quantity - 1e-8) : null,
+          packages: obs && cents != null ? Math.max(1, Math.ceil(amount2 / obs.quantity - 1e-12)) : null,
           pack_cents: obs?.cents ?? null
         };
       }
       function quote(items, prices, store = null) {
         const rows = items.map((i) => price(i, prices, store));
+        const boxes = /* @__PURE__ */ new Map();
+        for (const i of rows) {
+          if (i.packages == null) continue;
+          const key = d.ingredientKey(i);
+          const group = boxes.get(key);
+          if (group) group.quantity += convert(i, group.unit);
+          else boxes.set(key, { name: i.name, quantity: i.quantity, unit: i.unit });
+        }
+        let packed = 0;
+        for (const item of boxes.values()) {
+          const cost = price(item, prices, store);
+          packed += cost.packages * cost.pack_cents;
+        }
         return {
           store,
           items: rows,
@@ -1962,7 +2082,7 @@ var myChefRules = (() => {
           unavailable: rows.filter((i) => i.unavailable).length,
           examples: rows.filter((i) => i.source === "example").length,
           recorded: rows.filter((i) => i.source === "recorded" && i.cents != null).length,
-          package_total: rows.every((i) => i.packages != null) ? rows.reduce((s, i) => s + i.packages * i.pack_cents, 0) : null
+          package_total: rows.every((i) => i.packages != null) ? packed : null
         };
       }
       function evaluate(recipe, user, servings = 1, pantry = user.pantry, store = null) {
@@ -2159,6 +2279,15 @@ var myChefRules = (() => {
           if (remaining != null) remaining -= choice.facts.missing_cents || 0;
         }
         Object.assign(plan, { goal, cuisines: flavors, store, budget_cents: budget });
+        if (!payload.recipe_ids)
+          budgetSearch.improve(
+            user,
+            plan,
+            all,
+            candidates,
+            pinned ? cook.slice(1) : cook,
+            price
+          );
         return d.syncPlan(plan);
       }
       function replan(plan, user, all, history = []) {
@@ -2220,6 +2349,7 @@ var myChefRules = (() => {
           used.push(entry.recipe_id);
           reserve(choice.facts);
         }
+        budgetSearch.improve(user, plan, all, candidates, open, price);
         return d.syncPlan(plan);
       }
       function details(recipe) {
@@ -3960,10 +4090,15 @@ var myChefRules = (() => {
           if (!entry || typeof payload.locked !== "boolean")
             throw new d.InputError("Choose a cooking day to keep.");
           entry.locked = payload.locked;
+        } else if (payload.action === "store") {
+          const name = payload.store;
+          if (name !== null && (typeof name !== "string" || !user.kitchen.prices.some((i) => i.store === name)))
+            throw new d.InputError("Select a saved store or use example prices.");
+          plan.store = name;
         } else if (payload.action === "replan") {
           m.replan(plan, user, all, events);
         } else throw new d.InputError("Unknown plan change.");
-        if (payload.action !== "lock") plan.checked = [];
+        if (!["lock", "store"].includes(payload.action)) plan.checked = [];
         plan.version++;
         return d.syncPlan(plan);
       }
@@ -4331,6 +4466,68 @@ var myChefRules = (() => {
           return { ...idea, changes: difference(before, after) };
         });
       }
+      function cheaper(user, plan, all) {
+        if (!plan)
+          return answer("Plan a dinner first so I can compare grocery lists.");
+        user = d.forPlan(user, plan);
+        const before = k.shop(plan, user, all);
+        if (before.warnings.length) return answer(before.warnings[0]);
+        if (before.estimate.unpriced)
+          return answer(
+            "I can't compare complete totals yet. Check your unpriced or unavailable items in Shopping."
+          );
+        const options = plan.entries.filter(
+          (entry2) => entry2.kind === "cook" && !entry2.locked && !plan.completions?.[entry2.id] && !plan.progress?.[entry2.id]
+        );
+        if (!options.length)
+          return answer(
+            "All cooking days are kept, started or finished. I left them alone."
+          );
+        const cart = require_budget().basket(user, plan, all, m.price);
+        const choices = d.matchingRecipes(all, user, plan.max_minutes);
+        const move = cart.best(options, choices);
+        if (!move)
+          return answer(
+            "I couldn't lower the grocery total in one swap without repeating a dinner. Your plan is unchanged."
+          );
+        const { entry, dish, previous } = move;
+        const article = m.replacementOptions(user, plan, entry, all);
+        const details = m.evaluate(
+          dish,
+          user,
+          entry.servings,
+          article.stock,
+          plan.store
+        );
+        const ideas = previewChanges(
+          user,
+          plan,
+          entry,
+          [
+            {
+              id: dish.id,
+              reasons: [dish.cuisine + " dinner"],
+              missing_cents: details.missing_cents,
+              servings: entry.servings
+            }
+          ],
+          all
+        );
+        const delta = ideas[0].changes.delta_cents;
+        if (delta == null || delta >= 0)
+          return answer("I couldn't verify a lower total. Your plan is unchanged.");
+        return stamp(
+          {
+            action: "swap",
+            entry_id: entry.id,
+            version: plan.version,
+            message: "Swap " + previous.name + " on " + entry.date + " for " + dish.name + " to save an estimated " + dollar(-delta) + " on your list." + (plan.entries.some((e) => e.source_entry_id === entry.id) ? " Its leftover night changes too." : "") + " I used your pantry and " + (plan.store ? "your recorded prices where available, plus example prices." : "example prices.") + " Whole packages may cost more.",
+            recipes: ideas
+          },
+          user,
+          plan
+        );
+      }
       function extraRequest(raw, user, plan, all) {
         if (!/^(?:please )?(?:add|put|buy|pick up)\b/.test(raw)) return null;
         if (!plan)
@@ -4620,6 +4817,7 @@ var myChefRules = (() => {
       module.exports = {
         stamp,
         previewChanges,
+        cheaper,
         extraRequest,
         draftRequest,
         confirm,
@@ -4885,6 +5083,10 @@ var myChefRules = (() => {
             "I can't verify safety or medical suitability. Check ingredients, packaging and handling. I won't change your plan."
           );
         const raw = payload.message.trim().toLowerCase().replace(/[?.!]+$/g, "").replace(/\s+/g, " ");
+        if (/^(?:please )?(?:(?:find|show|suggest) (?:me )?(?:a |one |the )?cheaper (?:swap|dinner|meal)|(?:lower|reduce|cut) (?:my |the )?(?:grocery|shopping) (?:cost|bill|total)|make (?:my |this )?(?:plan|week) cheaper|save money)$/.test(
+          raw
+        ))
+          return requests.cheaper(user, plan, all);
         const direct = requests.extraRequest(raw, d.forPlan(user, plan), plan, all) || requests.draftRequest(raw, user, plan, all, today, history);
         if (direct) return direct;
         if (matches.length || swap) user = d.forPlan(user, plan);

@@ -725,7 +725,7 @@ function Dialog({ modal: m }: { modal: Modal }) {
     case "manage":
       return <Manage />;
     case "helper":
-      return <Helper />;
+      return <Helper savings={m.savings} />;
     case "studio":
       return <Studio initial={m.components} />;
     case "swap":

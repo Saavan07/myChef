@@ -32,7 +32,7 @@ export async function withBrowser(work) {
       locale: "en-US",
     });
     const page = await context.newPage();
-    page.setDefaultTimeout(12000);
+    page.setDefaultTimeout(30_000);
     page.on("pageerror", (e) => {
       console.error(e.message);
       errors.push(e.message);

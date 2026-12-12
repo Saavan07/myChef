@@ -30,7 +30,7 @@ enum Destination: Hashable, Identifiable {
   case swap(Entry)
   case manage
   case studio([String: String]?)
-  case companion
+  case companion, savings
   case cook(Entry)
   case pantry
   case stock(String?)
