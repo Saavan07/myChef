@@ -568,3 +568,26 @@ test("comparable slower batches inform ranking but keep original estimates, inst
   assert.equal(a.prep_time_minutes, 30);
   assert.equal(pairs(2, "quick")[1].recipe.steps, a.steps);
 });
+test("the weekly overview counts each dinner once per person and skips reheats for cooking time", () => {
+  const plan = {
+    servings: 3,
+    entries: [
+      { kind: "cook", recipe_id: "d1", servings: 6 },
+      { kind: "leftover", recipe_id: "d1", servings: 3 },
+      { kind: "cook", recipe_id: "n01", servings: 3 },
+    ],
+  };
+  const o = m.overview(plan, all);
+  assert.equal(o.batches, 2);
+  assert.equal(o.reheats, 1);
+  assert.equal(o.cooking_minutes, 55);
+  assert.equal(o.average.kcal, Math.round((561 * 2 + 659) / 3));
+  assert.equal(o.average.protein, Math.round((21 * 2 + 38) / 3));
+  assert(o.average.fiber > 0);
+  plan.entries[2].recipe_id = "n05";
+  assert.equal(m.overview(plan, all).average.fiber, null);
+  assert(m.overview(plan, all).average.kcal > 0);
+  plan.entries[2].recipe_id = "missing";
+  assert.equal(m.overview(plan, all).average, null);
+  assert.equal(m.overview(plan, all).cooking_minutes, null);
+});

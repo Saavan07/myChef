@@ -95,6 +95,10 @@ await withBrowser(async (client) => {
     const initial = (await kitchen()).plan;
     assert.equal(initial.entries[0].servings, 6);
     assert.equal(initial.entries[1].kind, "leftover");
+    assert.equal(initial.overview.reheats, 2);
+    await text("Average dinner per person");
+    await page.locator("summary").filter({ hasText: "By dinner" }).click();
+    assert.equal(await page.locator(".nightly > div").count(), 4);
     assert.equal(initial.entries[0].recipe_id, initial.entries[1].recipe_id);
     await click("Manage");
     await sheet("Fewer people");

@@ -25,6 +25,7 @@ struct Step: Codable, Hashable {
 }
 struct Nutrition: Codable, Hashable {
   let kcal, protein, carbs, fat: Int
+  let fiber: Int?
 }
 struct Substitution: Codable, Hashable {
   let from, to, original: String
@@ -109,6 +110,12 @@ struct Plan: Decodable, Identifiable {
   let leftoverWarnings: [String: String]?
   let progress: [String: CookingProgress]?
   let purchases: [Receipt]?
+  struct Overview: Decodable {
+    let batches, reheats: Int
+    let cookingMinutes: Int?
+    let average: Nutrition?
+  }
+  let overview: Overview?
   struct Filters: Decodable {
     let dietaryPreferences, dietaryRestrictions: [String]
     var description: String {

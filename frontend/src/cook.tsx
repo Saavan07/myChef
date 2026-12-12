@@ -638,6 +638,12 @@ export function Cook({ entry }: { entry: Entry }) {
           {c.usage.length > 0 && (
             <details className="inset">
               <summary>Ingredients for this batch ({c.usage.length})</summary>
+              {entry.servings > c.recipe.base_servings && (
+                <p>
+                  These amounts include all {entry.servings} servings. Use a
+                  larger pan or cook in batches if crowded. Allow extra time.
+                </p>
+              )}
               <div className="ingredient-grid">
                 {c.usage.map((i) => (
                   <div key={i.key}>

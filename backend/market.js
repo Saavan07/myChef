@@ -25,17 +25,53 @@ function food(name) {
   return Object.hasOwn(foods, name) ? foods[name] : null;
 }
 function nutrition(recipe) {
-  const result = { kcal: 0, protein: 0, fat: 0, carbs: 0 };
+  const result = { kcal: 0, protein: 0, fat: 0, carbs: 0, fiber: 0 };
   for (const ingredient of recipe.ingredients) {
     const f = food(ingredient.name);
     const amount = f && convert(ingredient, f.unit);
     if (amount == null) return null;
-    for (const field in result)
-      result[field] +=
-        (f.per100g[field] * f.grams * amount) / (100 * recipe.base_servings);
+    for (const field in result) {
+      // Some USDA rows omit fiber. Unknown nutrients must not become a zero.
+      if (!Number.isFinite(f.per100g[field])) result[field] = null;
+      else if (result[field] != null)
+        result[field] +=
+          (f.per100g[field] * f.grams * amount) / (100 * recipe.base_servings);
+    }
   }
-  for (const field in result) result[field] = Math.round(result[field]);
+  for (const field in result)
+    if (result[field] != null) result[field] = Math.round(result[field]);
   return result;
+}
+// One serving per diner, per scheduled date. A reserved dinner counts
+// toward the average again, but its source batch only cooks once.
+function overview(plan, all) {
+  const recipes = new Map(all.map((r) => [r.id, r]));
+  const batches = plan.entries.filter((e) => e.kind === "cook");
+  const dinners = plan.entries.map((e) => recipes.get(e.recipe_id)?.nutrition);
+  const known = dinners.length > 0 && dinners.every(Boolean);
+  const average = known
+    ? Object.fromEntries(
+        ["kcal", "protein", "carbs", "fat", "fiber"].map((key) => [
+          key,
+          dinners.every((n) => Number.isFinite(n[key]))
+            ? Math.round(
+                dinners.reduce((sum, n) => sum + n[key], 0) / dinners.length,
+              )
+            : null,
+        ]),
+      )
+    : null;
+  return {
+    batches: batches.length,
+    reheats: plan.entries.length - batches.length,
+    cooking_minutes: batches.every((e) => recipes.has(e.recipe_id))
+      ? batches.reduce(
+          (minutes, e) => minutes + recipes.get(e.recipe_id).prep_time_minutes,
+          0,
+        )
+      : null,
+    average,
+  };
 }
 function observation(payload) {
   const item = d.ingredient(payload);
@@ -494,6 +530,7 @@ module.exports = {
   food,
   convert,
   nutrition,
+  overview,
   observation,
   price,
   quote,

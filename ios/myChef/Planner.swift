@@ -106,6 +106,12 @@ struct PlannerScreen: View {
                 systemImage: "basket")
             }.font(.subheadline.bold())
           }
+          if let overview = p.overview {
+            Divider()
+            DisclosureGroup("Week at a glance") {
+              DinnerOverview(k: k, plan: p, overview: overview)
+            }.font(.subheadline.bold())
+          }
         }.panel(tint: .sage)
         HStack {
           Button("Manage") { store.show(.manage) }.buttonStyle(.chef(.soft))
@@ -171,6 +177,35 @@ struct PlannerScreen: View {
     }
     return "My dinners for \(p.servings)\n\n" + rows.joined(separator: "\n")
       + "\n\nShared from myChef."
+  }
+}
+struct DinnerOverview: View {
+  let k: Kitchen, plan: Plan, overview: Plan.Overview
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      let nights = overview.batches == 1 ? "cook night" : "cook nights"
+      let repeats = overview.reheats == 1 ? "reheat" : "reheats"
+      Text("\(overview.batches) \(nights) · \(overview.reheats) \(repeats)")
+      if let time = overview.cookingMinutes {
+        Text("About \(time) min of cooking, excluding reheating.").hint()
+      }
+      if let n = overview.average {
+        Text("Average dinner per person").font(.headline)
+        Text("\(n.kcal) kcal · \(n.protein) g protein")
+        Text("\(n.carbs) g carbs · \(n.fat) g fat" + (n.fiber.map { " · \($0) g fiber" } ?? ""))
+        Text("Estimates for one serving of each planned dinner.").hint()
+      }
+      ForEach(plan.entries) { e in
+        if let dish = k.recipe(e.recipeId) {
+          Divider()
+          Text(KitchenFormat.date(e.date) + " · " + dish.name).bold()
+          if let n = dish.nutrition {
+            let time = e.leftover ? "Reheat" : "\(dish.prepTimeMinutes) min"
+            Text("\(time) · \(n.kcal) kcal · \(n.protein) g protein").hint()
+          }
+        }
+      }
+    }.font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12)
   }
 }
 struct PlanRow: View {

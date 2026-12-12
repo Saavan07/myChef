@@ -41,6 +41,7 @@ export type Recipe = {
     protein: number;
     carbs: number;
     fat: number;
+    fiber: number | null;
   } | null;
   covered: string[];
   missing: string[];
@@ -100,6 +101,12 @@ export type Plan = {
   progress: Record<string, Progress>;
   checked: string[];
   purchases?: Receipt[];
+  overview?: {
+    batches: number;
+    reheats: number;
+    cooking_minutes: number | null;
+    average: Recipe["nutrition"];
+  };
   filters?: { dietary_preferences: string[]; dietary_restrictions: string[] };
   budget_cents?: number | null;
   store?: string | null;

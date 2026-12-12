@@ -1497,6 +1497,19 @@ dialog::backdrop {
   padding: 12px 0;
   border-block: 1px solid var(--line);
 }
+.week-macros {
+  margin: 10px 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.nightly {
+  margin-top: 14px;
+}
+.nightly > div {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+  font-size: 0.94rem;
+}
 .nutrition b {
   font-size: 1.08rem;
 }

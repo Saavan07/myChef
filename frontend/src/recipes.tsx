@@ -755,6 +755,9 @@ export function Details({ recipe: r }: { recipe: Recipe }) {
           )}
           <small>
             Estimates per serving
+            {nutrition?.fiber != null
+              ? " / " + nutrition.fiber + " g fiber"
+              : ""}
             {active.cost_cents != null
               ? " / " +
                 money(active.cost_cents) +
@@ -846,6 +849,12 @@ export function Details({ recipe: r }: { recipe: Recipe }) {
           />
         </div>
       </div>
+      {servings > r.base_servings && (
+        <small>
+          Scaled up from {r.base_servings} servings. Use a larger pan or cook in
+          batches and allow extra time.
+        </small>
+      )}
       <div className="ingredient-grid">
         {r.ingredients.map((i) => (
           <div key={i.name}>

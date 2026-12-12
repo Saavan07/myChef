@@ -50,6 +50,73 @@ const dateLabel = (value: string) =>
   day(value, { weekday: "short", month: "short", day: "numeric" });
 const toggle = (arr: string[], value: string) =>
   arr.includes(value) ? arr.filter((x) => x !== value) : [...arr, value];
+function WeekOverview({ plan }: { plan: Plan }) {
+  const { kitchen } = useSigned();
+  const o = plan.overview;
+  if (!o) return null;
+  const n = o.average;
+  return (
+    <section className="inset">
+      <h3>Week at a glance</h3>
+      <p>
+        {o.batches} {o.batches === 1 ? "cook night" : "cook nights"}
+        {o.reheats
+          ? " / " + o.reheats + (o.reheats === 1 ? " reheat" : " reheats")
+          : ""}
+        {o.cooking_minutes != null &&
+          " / about " + o.cooking_minutes + " min of cooking"}
+      </p>
+      {n && (
+        <>
+          <p>
+            <b>Average dinner per person</b>
+          </p>
+          <div className="nutrition week-macros">
+            <div>
+              <b>{n.kcal}</b>
+              <small>kcal</small>
+            </div>
+            <div>
+              <b>{n.protein} g</b>
+              <small>protein</small>
+            </div>
+            <div>
+              <b>{n.carbs} g</b>
+              <small>carbs</small>
+            </div>
+            <div>
+              <b>{n.fat} g</b>
+              <small>fat</small>
+            </div>
+          </div>
+          <small>
+            {n.fiber != null
+              ? "About " + n.fiber + " g fiber per dinner. "
+              : ""}
+            Estimates exclude time spent reheating.
+          </small>
+          <details className="nightly">
+            <summary>By dinner</summary>
+            {plan.entries.map((e) => {
+              const r = kitchen.recipes.find((d) => d.id === e.recipe_id);
+              if (!r?.nutrition) return null;
+              return (
+                <div key={e.id}>
+                  <b>{dateLabel(e.date)}</b> /{" "}
+                  {e.kind === "cook" ? r.prep_time_minutes + " min" : "Reheat"}
+                  <small>{r.name}</small>
+                  <small>
+                    {r.nutrition.kcal} kcal / {r.nutrition.protein} g protein
+                  </small>
+                </div>
+              );
+            })}
+          </details>
+        </>
+      )}
+    </section>
+  );
+}
 export function PlanPicker() {
   const { kitchen: k, run, refresh, busy } = useSigned();
   return (
@@ -340,6 +407,7 @@ export function Planner() {
                   Ask myChef <ArrowRight />
                 </button>
               </section>
+              <WeekOverview plan={p} />
               <section className="inset">
                 <h3>Plan settings</h3>
                 <p>

@@ -182,7 +182,9 @@ struct RecipeScreen: View {
       if let note = r.experience?.note { Callout(text: note, symbol: "book") }
       if let facts = r.nutrition {
         VStack(alignment: .leading, spacing: 12) {
-          Text("Per serving, estimated").font(.footnote.bold()).foregroundStyle(Color.muted)
+          Text("Per serving, estimated" + (facts.fiber.map { " · \($0) g fiber" } ?? "")).font(
+            .footnote.bold()
+          ).foregroundStyle(Color.muted)
           HStack {
             metric(String(facts.kcal), "kcal")
             metric("\(facts.protein) g", "Protein")
@@ -217,6 +219,11 @@ struct RecipeScreen: View {
       VStack(alignment: .leading, spacing: 12) {
         Text("Ingredients").chefTitle()
         Stepper("Servings: \(servings)", value: $servings, in: 1...16)
+        if servings > r.baseServings {
+          Text(
+            "Scaled up from \(r.baseServings) servings. Use a larger pan or cook in batches and allow extra time."
+          ).hint()
+        }
         ForEach(r.ingredients, id: \.name) { ingredient in
           Divider()
           HStack {

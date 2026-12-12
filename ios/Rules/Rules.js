@@ -2057,16 +2057,43 @@ var myChefRules = (() => {
         return Object.hasOwn(foods, name) ? foods[name] : null;
       }
       function nutrition(recipe) {
-        const result = { kcal: 0, protein: 0, fat: 0, carbs: 0 };
+        const result = { kcal: 0, protein: 0, fat: 0, carbs: 0, fiber: 0 };
         for (const ingredient of recipe.ingredients) {
           const f = food(ingredient.name);
           const amount2 = f && convert(ingredient, f.unit);
           if (amount2 == null) return null;
-          for (const field in result)
-            result[field] += f.per100g[field] * f.grams * amount2 / (100 * recipe.base_servings);
+          for (const field in result) {
+            if (!Number.isFinite(f.per100g[field])) result[field] = null;
+            else if (result[field] != null)
+              result[field] += f.per100g[field] * f.grams * amount2 / (100 * recipe.base_servings);
+          }
         }
-        for (const field in result) result[field] = Math.round(result[field]);
+        for (const field in result)
+          if (result[field] != null) result[field] = Math.round(result[field]);
         return result;
+      }
+      function overview(plan, all) {
+        const recipes = new Map(all.map((r) => [r.id, r]));
+        const batches = plan.entries.filter((e) => e.kind === "cook");
+        const dinners = plan.entries.map((e) => recipes.get(e.recipe_id)?.nutrition);
+        const known = dinners.length > 0 && dinners.every(Boolean);
+        const average = known ? Object.fromEntries(
+          ["kcal", "protein", "carbs", "fat", "fiber"].map((key) => [
+            key,
+            dinners.every((n) => Number.isFinite(n[key])) ? Math.round(
+              dinners.reduce((sum, n) => sum + n[key], 0) / dinners.length
+            ) : null
+          ])
+        ) : null;
+        return {
+          batches: batches.length,
+          reheats: plan.entries.length - batches.length,
+          cooking_minutes: batches.every((e) => recipes.has(e.recipe_id)) ? batches.reduce(
+            (minutes, e) => minutes + recipes.get(e.recipe_id).prep_time_minutes,
+            0
+          ) : null,
+          average
+        };
       }
       function observation(payload) {
         const item = d.ingredient(payload);
@@ -2424,6 +2451,7 @@ var myChefRules = (() => {
         food,
         convert,
         nutrition,
+        overview,
         observation,
         price,
         quote,
@@ -4002,6 +4030,7 @@ var myChefRules = (() => {
           legacy: user.meal_plans.filter((p) => !p.entries).map((p) => ({ id: p.id, count: p.recipe_ids?.length || 0 })),
           plan: plan ? {
             ...plan,
+            overview: m.overview(plan, all),
             leftover_warnings: Object.fromEntries(
               plan.entries.map((e) => [e.id, k.leftoverWarning(plan, e)]).filter(([, warning]) => warning)
             )

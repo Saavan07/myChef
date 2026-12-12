@@ -154,6 +154,7 @@ function snapshot(
     plan: plan
       ? {
           ...plan,
+          overview: m.overview(plan, all),
           leftover_warnings: Object.fromEntries(
             plan.entries
               .map((e) => [e.id, k.leftoverWarning(plan, e)])

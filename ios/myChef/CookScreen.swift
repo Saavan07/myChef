@@ -250,6 +250,11 @@ struct CookScreen: View {
       controls(c)
       if !c.usage.isEmpty {
         DisclosureGroup("Ingredients for this batch") {
+          if c.entry.servings > c.recipe.baseServings {
+            Text(
+              "These amounts include all \(c.entry.servings) servings. Use a larger pan or cook in batches if crowded. Allow extra time."
+            ).hint()
+          }
           ForEach(Array(c.usage.enumerated()), id: \.offset) { _, i in
             HStack {
               Text(i.name.label)

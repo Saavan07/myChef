@@ -41,6 +41,9 @@ import XCTest
     let k = try XCTUnwrap(store.kitchen)
     let list = try XCTUnwrap(k.list)
     XCTAssertEqual(list.estimate?.recorded, 1)
+    XCTAssertEqual(k.plan?.overview?.batches, 2)
+    XCTAssertEqual(k.plan?.overview?.reheats, 1)
+    XCTAssertNotNil(k.plan?.overview?.average?.protein)
     let rice = try XCTUnwrap(list.shoppingListItems.first { $0.name == "rice" })
     XCTAssertEqual(rice.source, "recorded")
     try await store.write(
