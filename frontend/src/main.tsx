@@ -33,6 +33,7 @@ import {
   readable,
 } from "./model";
 import { Account, Auth, Preferences, Privacy } from "./account";
+import { ReadCode, SendCode } from "./cards";
 import { HomePage, Recipes, Details, Studio } from "./recipes";
 import { Planner, PlanForm, Schedule, Swap, Manage, Helper } from "./planner";
 import {
@@ -700,6 +701,7 @@ function Dialog({ modal: m }: { modal: Modal }) {
       </Sheet>
     );
   if (m.kind === "privacy") return <Privacy />;
+  if (m.kind === "shareCode") return <SendCode code={m.code} title={m.title} />;
   if (m.kind === "recipe") return <Details recipe={m.recipe} />;
   if (
     m.kind === "login" ||
@@ -712,6 +714,8 @@ function Dialog({ modal: m }: { modal: Modal }) {
   switch (m.kind) {
     case "account":
       return <Account />;
+    case "portable":
+      return <ReadCode initial={m.code} />;
     case "settings":
       return <Preferences />;
     case "planner":

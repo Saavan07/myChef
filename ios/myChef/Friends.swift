@@ -13,6 +13,10 @@ struct FriendsScreen: View {
   }
   var body: some View {
     ChefScroll {
+      NavigationRow(
+        icon: "tray.and.arrow.down", title: "Open a code",
+        detail: "Paste a recipe or plan, then check your ingredients."
+      ) { store.show(.portable(nil)) }.panel(tint: .sage)
       if !store.isMember {
         ContentUnavailableView {
           Label("Cook with friends", systemImage: "person.2")
@@ -20,7 +24,7 @@ struct FriendsScreen: View {
           Text(
             store.connectedAvailable
               ? "Sign in to a connected kitchen. Exchange your favorite meals, send a plan or shop from the same list. Your device kitchen stays private."
-              : "In this device-only version, share a recipe or shopping list with the iPhone share sheet. Live lists and replies need a connected kitchen."
+              : "Find a code on any recipe or plan and send it with the share sheet. You can also share a shopping list. Live lists and replies need a connected kitchen."
           )
         }
         if store.connectedAvailable {
@@ -188,6 +192,10 @@ struct SharedCard: View {
         DishRow(dish: dish)
         if dish.matchesDiet == false {
           Callout(text: "This recipe conflicts with your dietary settings.")
+          if !item.sent && dish.mealType == "dinner" {
+            Button("Find a version that fits") { store.show(.portable("MC1/R/" + dish.id)) }
+              .buttonStyle(.chef(.soft))
+          }
         } else if !item.sent {
           Button(k.favorites.contains(id) ? "Recipe saved" : "Save recipe") {
             store.change(item.path + "/save", notice: "Recipe saved.")
@@ -234,7 +242,11 @@ struct SharedCard: View {
     if !item.sent {
       if plan.recipeIds.contains(where: { k.recipe($0)?.dinner != true }) {
         Callout(
-          text: "A dinner doesn't fit your current settings. Choose an individual recipe instead.")
+          text:
+            "A dinner doesn't fit your current settings. Review alternatives before copying the plan."
+        )
+        Button("Review and adapt this plan") { store.show(.portable(plan.code)) }.buttonStyle(
+          .chef(.soft))
       } else {
         DatePicker(
           "Start", selection: $start, in: Calendar.current.startOfDay(for: Date())...,

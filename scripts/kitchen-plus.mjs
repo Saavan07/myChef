@@ -393,6 +393,56 @@ try {
   assert((await c(apply, "POST", submitRice)).replayed);
   assert.equal((await c(C + "/kitchen")).manual.length, 1);
   assert.equal((await c(C + "/export")).kitchen.helper_receipts, undefined);
+  const readCard = C + "/cards/preview",
+    saveCard = C + "/cards/save";
+  const card = {
+    code: "MC1/W/3/2/30/1/d1,n02",
+    start_date: date,
+    local_date: date,
+    operation_id: randomUUID(),
+    servings: 1,
+  };
+  await c(C + "/preferences", "POST", {
+    dietary_preferences: ["vegan"],
+    dietary_restrictions: ["black beans"],
+  });
+  await a(readCard, "POST", card, 403);
+  await c(
+    readCard,
+    "POST",
+    { ...card, code: "MC1/W/3/2/30/1/unknown,n02" },
+    400,
+  );
+  const denied = await c(readCard, "POST", card);
+  assert.equal(denied.allowed, false);
+  await c(saveCard, "POST", { ...card, preview_id: denied.preview_id }, 422);
+  const adapted = await c(readCard, "POST", { ...card, adapt: true });
+  assert.equal(adapted.rows[0].dish.id, "d1.pinto-beans");
+  const importing = { ...card, adapt: true, preview_id: adapted.preview_id };
+  await c(saveCard, "POST", { ...importing, servings: 4 }, 409);
+  const imported = await c(saveCard, "POST", importing);
+  assert((await c(saveCard, "POST", importing)).replayed);
+  const shown = await c(C + "/kitchen?plan=" + imported.plan_id);
+  assert.equal(shown.plans.length, 2);
+  assert.equal(shown.list.estimate.cents, adapted.total_cents);
+  assert.deepEqual(shown.plan.recipe_ids, [
+    "d1.pinto-beans",
+    "d1.pinto-beans",
+    "n02",
+  ]);
+  const bowlCode = "MC1/R/bowl.rice.tofu.broccoli.lemon";
+  const importBowl = await c(readCard, "POST", { code: bowlCode });
+  await c(saveCard, "POST", {
+    code: bowlCode,
+    preview_id: importBowl.preview_id,
+    operation_id: randomUUID(),
+  });
+  assert(
+    (await c(C + "/kitchen")).favorites.includes(
+      "bowl.rice.tofu.broccoli.lemon",
+    ),
+  );
+  assert.equal((await c(C + "/export")).kitchen.imports, undefined);
   const { code } = await c(C + "/recovery-code", "POST", { password });
   await c("/recover", "POST", {
     ...identity(2),

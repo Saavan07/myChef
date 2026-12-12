@@ -783,6 +783,19 @@ export function Details({ recipe: r }: { recipe: Recipe }) {
                 Add to plan
               </button>
             )}
+            <button
+              className="secondary"
+              onClick={() =>
+                open({
+                  kind: "shareCode",
+                  code: "MC1/R/" + r.id,
+                  title: r.name,
+                })
+              }
+            >
+              <Share2 />
+              Recipe code
+            </button>
             {kitchen && !kitchen.guest && (
               <button
                 className="secondary"

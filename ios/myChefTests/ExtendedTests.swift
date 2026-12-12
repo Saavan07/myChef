@@ -174,6 +174,37 @@ import XCTest
     let items = try XCTUnwrap(store.kitchen?.list?.shoppingListItems)
     XCTAssertEqual(items.filter { $0.manual == true && $0.name == "rice" }.count, 1)
   }
+  func testOfflinePlanCodeAdaptsConflictsAndChecksTheList() async throws {
+    let p = try await prepare()
+    let code = p.code
+    XCTAssertTrue(code.hasPrefix("MC1/W/3/2/35/1/d1,"))
+    XCTAssertFalse(code.contains(p.id))
+    XCTAssertFalse(code.contains(day))
+    XCTAssertFalse(code.contains("Market"))
+    try await store.write(
+      "/preferences",
+      fields: ["dietary_preferences": ["vegan"], "dietary_restrictions": ["black beans"]])
+    var data: [String: Any] = [
+      "code": code, "start_date": day, "servings": 1, "operation_id": UUID().uuidString,
+    ]
+    let first: CodePreview = try await store.request("/cards/preview", method: "POST", fields: data)
+    XCTAssertFalse(first.allowed)
+    data["adapt"] = true
+    let adapted: CodePreview = try await store.request(
+      "/cards/preview", method: "POST", fields: data)
+    XCTAssertTrue(adapted.allowed)
+    XCTAssertTrue(adapted.rows[0].changed)
+    XCTAssertEqual(adapted.rows[0].dish.id, "d1.pinto-beans")
+    data["preview_id"] = adapted.previewId
+    let target: SavedCode = try await store.request("/cards/save", method: "POST", fields: data)
+    try await store.write("/cards/save", fields: data)
+    try await store.refresh(target.planId)
+    XCTAssertEqual(store.kitchen?.plans.count, 2)
+    XCTAssertEqual(store.plan?.entries[0].recipeId, "d1.pinto-beans")
+    XCTAssertEqual(store.plan?.entries[1].recipeId, "d1.pinto-beans")
+    XCTAssertEqual(store.plan?.entries[0].servings, 2)
+    XCTAssertEqual(store.kitchen?.list?.estimate?.cents, adapted.totalCents)
+  }
   func testFailsClosedOnUnreadableState() async throws {
     let bad = Data("{\"schema\":999}".utf8)
     try Sandbox(root: root).write(bad, to: "kitchen.json")

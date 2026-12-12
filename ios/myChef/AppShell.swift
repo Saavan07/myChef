@@ -111,6 +111,7 @@ struct AppShell: View {
       case .journal: JournalScreen(k: k)
       case .meal(let meal): MealScreen(meal: k.history.first { $0.id == meal.id } ?? meal)
       case .friends: FriendsScreen(k: k)
+      case .portable(let code): OpenCode(k: k, initial: code)
       case .share(let target): ShareScreen(k: k, target: target)
       case .sharedList(let id): SharedListScreen(id: id)
       }

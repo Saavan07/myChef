@@ -271,12 +271,14 @@ export function Stepper({
   set,
   min = 1,
   max = 8,
+  disabled = false,
   label,
 }: {
   value: number;
   set: (n: number) => void;
   min?: number;
   max?: number;
+  disabled?: boolean;
   label: string;
 }) {
   return (
@@ -284,7 +286,7 @@ export function Stepper({
       <button
         type="button"
         aria-label={"Fewer " + label}
-        disabled={value <= min}
+        disabled={disabled || value <= min}
         onClick={() => set(value - 1)}
       >
         -
@@ -293,7 +295,7 @@ export function Stepper({
       <button
         type="button"
         aria-label={"More " + label}
-        disabled={value >= max}
+        disabled={disabled || value >= max}
         onClick={() => set(value + 1)}
       >
         +

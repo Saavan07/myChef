@@ -270,6 +270,7 @@ struct RecipeScreen: View {
           Label("Share recipe", systemImage: "square.and.arrow.up")
         }.buttonStyle(.chef(.soft))
       }
+      SendCode(code: "MC1/R/" + r.id).panel()
       ShareLink(item: recipeText) {
         Label("Share a text copy", systemImage: "square.and.arrow.up")
       }.buttonStyle(.chef(.soft))

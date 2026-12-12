@@ -1,4 +1,5 @@
 import { food } from "./api";
+import { planCode } from "./cards";
 import { useState } from "react";
 import {
   Plus,
@@ -337,6 +338,19 @@ export function Planner() {
                   <ChevronRight />
                 </button>
               </section>
+              <button
+                className="secondary"
+                onClick={() =>
+                  open({
+                    kind: "shareCode",
+                    code: planCode(p),
+                    title: "My dinner plan",
+                  })
+                }
+              >
+                <Share2 />
+                Share a plan code
+              </button>
               <button
                 className="secondary"
                 onClick={() =>

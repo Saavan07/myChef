@@ -7,6 +7,7 @@ const m = require("../../backend/market");
 const s = require("../../backend/recipe-studio");
 const j = require("../../backend/journal");
 const core = require("../../backend/kitchen-core");
+const cards = require("../../backend/recipe-card");
 const { local } = require("../../backend/local-helper");
 const { seedRecipes } = require("../../backend/seedRecipes");
 const { interpretCooking } = require("../../frontend/src/voice.ts");
@@ -116,6 +117,8 @@ function execute(user, method, path, body) {
     }
     return { prices: user.kitchen.prices };
   }
+  if (path === "/cards/preview") return cards.preview(body, user, all);
+  if (path === "/cards/save") return cards.save(body, user, all);
   if (path === "/companion")
     return local(
       body,
@@ -231,9 +234,13 @@ function run(state, method, path, parameters) {
         : execute(user, method, path, body);
     const changed =
       method !== "GET" &&
-      !["/companion", "/voice", "/studio/suggest", "/studio/preview"].includes(
-        path,
-      );
+      ![
+        "/companion",
+        "/cards/preview",
+        "/voice",
+        "/studio/suggest",
+        "/studio/preview",
+      ].includes(path);
     return JSON.stringify({
       data: JSON.stringify(value),
       state: changed ? JSON.stringify(user) : null,

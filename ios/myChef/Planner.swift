@@ -137,6 +137,8 @@ struct PlannerScreen: View {
             Text(cuisines.joined(separator: ", ")).hint()
           }
           Divider()
+          SendCode(code: p.code)
+          Divider()
           ShareLink(item: planDetails(p)) {
             Label("Share a text copy of this plan", systemImage: "square.and.arrow.up")
           }.font(.callout.bold())

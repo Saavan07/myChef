@@ -33,6 +33,7 @@ import {
   type Recipe,
 } from "./model";
 import { Notes } from "./cook";
+import { codeForWeek, ReceiveCode } from "./cards";
 const date = (value: string) =>
   new Date(value).toLocaleDateString("en-US", {
     month: "short",
@@ -453,15 +454,11 @@ export function Circle() {
       <Empty
         heading="Cook with friends"
         icon={<Users />}
-        action={
-          <button className="primary" onClick={() => go("Recipes")}>
-            Browse recipes
-          </button>
-        }
+        action={<ReceiveCode />}
       >
-        This demo keeps everything in one tab. In a connected kitchen, friends
-        can send recipes, share photos of meals and check off groceries
-        together.
+        Open a friend's recipe or plan code here. Find a code on a recipe or in
+        the planner. Connected kitchens also support messages, photos and shared
+        grocery lists.
       </Empty>
     );
   if (k.guest)
@@ -470,9 +467,15 @@ export function Circle() {
         heading="Save your kitchen to connect"
         icon={<Users />}
         action={
-          <button className="primary" onClick={() => open({ kind: "claim" })}>
-            Save guest kitchen
-          </button>
+          <div className="actions">
+            <ReceiveCode />
+            <button
+              className="secondary"
+              onClick={() => open({ kind: "claim" })}
+            >
+              Save guest kitchen
+            </button>
+          </div>
         }
       >
         Invite a friend by username. Sharing requires both people to agree.
@@ -510,6 +513,7 @@ export function Circle() {
   return (
     <div className="page-stack">
       <div className="toolbar">
+        <ReceiveCode />
         <div className="chips">
           {["All", "Received", "Sent", "Lists"].map((t) => (
             <button
@@ -748,6 +752,14 @@ function Post({ item: i }: { item: Shared }) {
           This shared recipe conflicts with your current settings.
         </p>
       )}
+      {r?.matches_diet === false && !i.sent && r.meal_type === "dinner" && (
+        <button
+          className="secondary"
+          onClick={() => open({ kind: "portable", code: "MC1/R/" + r.id })}
+        >
+          Find a version that fits
+        </button>
+      )}
       {r && r.matches_diet !== false && !i.sent && (
         <div className="actions">
           <button
@@ -793,51 +805,65 @@ function Post({ item: i }: { item: Shared }) {
               </button>
             ) : null;
           })}
-          {!i.sent && (
-            <form
-              className="stack"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void run(
-                  async () => {
-                    const x = await api<{ plan_id: string }>(
-                      target + "/save",
-                      "POST",
-                      { start_date: start, servings: people },
-                    );
-                    await refresh(x.plan_id);
-                  },
-                  () => {
-                    go("Planner");
-                    notify("Saved a copy with your own shopping list.");
-                  },
-                );
-              }}
+          {!i.sent &&
+          i.body.plan.recipe_ids.some(
+            (id) => recipe(id)?.matches_diet === false,
+          ) ? (
+            <button
+              className="secondary"
+              onClick={() =>
+                open({ kind: "portable", code: codeForWeek(i.body.plan!) })
+              }
             >
-              <div className="two">
-                <label>
-                  Start date
-                  <input
-                    type="date"
-                    required
-                    value={start}
-                    onChange={(e) => setDate(e.target.value)}
-                  />
-                </label>
-                <label>
-                  People
-                  <input
-                    type="number"
-                    min="1"
-                    max="8"
-                    required
-                    value={people}
-                    onChange={(e) => servings(+e.target.value)}
-                  />
-                </label>
-              </div>
-              <Submit>Copy plan</Submit>
-            </form>
+              Review and adapt this plan
+            </button>
+          ) : (
+            !i.sent && (
+              <form
+                className="stack"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void run(
+                    async () => {
+                      const x = await api<{ plan_id: string }>(
+                        target + "/save",
+                        "POST",
+                        { start_date: start, servings: people },
+                      );
+                      await refresh(x.plan_id);
+                    },
+                    () => {
+                      go("Planner");
+                      notify("Saved a copy with your own shopping list.");
+                    },
+                  );
+                }}
+              >
+                <div className="two">
+                  <label>
+                    Start date
+                    <input
+                      type="date"
+                      required
+                      value={start}
+                      onChange={(e) => setDate(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    People
+                    <input
+                      type="number"
+                      min="1"
+                      max="8"
+                      required
+                      value={people}
+                      onChange={(e) => servings(+e.target.value)}
+                    />
+                  </label>
+                </div>
+                <Submit>Copy plan</Submit>
+              </form>
+            )
           )}
         </>
       )}

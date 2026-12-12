@@ -182,6 +182,7 @@ struct SharePlan: Decodable {
   let recipeIds: [String]
   let days, servings: Int
   let leftovers: Bool
+  let maxMinutes: Int
 }
 struct SharedContent: Decodable {
   let message: String

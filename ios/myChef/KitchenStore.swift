@@ -38,6 +38,7 @@ enum Destination: Hashable, Identifiable {
   case journal
   case meal(Meal)
   case friends
+  case portable(String?)
   case share(ShareTarget)
   case sharedList(String)
   var id: Self { self }

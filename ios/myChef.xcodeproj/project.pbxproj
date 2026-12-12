@@ -18,6 +18,7 @@
 		45D99D68285DA7B07801D1F8 /* Shopping.swift in Sources */ = {isa = PBXBuildFile; fileRef = F02A1C8989641F667FB8DB16 /* Shopping.swift */; };
 		478382E3C80669EDE9926186 /* Design.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49066C75EEADE24C447BC517 /* Design.swift */; };
 		4C98F5DB4D0BE167A464600A /* Recipes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71039AA1FCFAB9FCC8C5FC31 /* Recipes.swift */; };
+		4FC9075AB01CA5FB8F3C290D /* RecipeCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E1D7F04890FC583E2C60F93 /* RecipeCards.swift */; };
 		57015EC896F300ED158B5393 /* ConnectedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23D54DCDAEB62EC1A4343BFE /* ConnectedTests.swift */; };
 		576B54FF7AFAF4C6A56FC782 /* KitchenJourney.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88F71CCBCB3E569E9CA6A797 /* KitchenJourney.swift */; };
 		5F0A32981DE5B8F1617CAC8F /* Journal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F424B412D04763DC7951702 /* Journal.swift */; };
@@ -62,6 +63,7 @@
 		3116682892EE4C55CB8E66DA /* ExtendedTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExtendedTests.swift; sourceTree = "<group>"; };
 		33E051A530BC2462839D4065 /* myChef.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = myChef.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		3D4E77BDD02B02631A1B8106 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
+		3E1D7F04890FC583E2C60F93 /* RecipeCards.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RecipeCards.swift; sourceTree = "<group>"; };
 		3E53076FDF0CC9657D3C908E /* myChefUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = myChefUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		49066C75EEADE24C447BC517 /* Design.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Design.swift; sourceTree = "<group>"; };
 		4F424B412D04763DC7951702 /* Journal.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Journal.swift; sourceTree = "<group>"; };
@@ -149,6 +151,7 @@
 				71039AA1FCFAB9FCC8C5FC31 /* Recipes.swift */,
 				F02A1C8989641F667FB8DB16 /* Shopping.swift */,
 				24BD064A9255C366CBE69A23 /* TodayScreen.swift */,
+				3E1D7F04890FC583E2C60F93 /* RecipeCards.swift */,
 			);
 			name = myChef;
 			path = myChef;
@@ -348,6 +351,7 @@
 				4C98F5DB4D0BE167A464600A /* Recipes.swift in Sources */,
 				45D99D68285DA7B07801D1F8 /* Shopping.swift in Sources */,
 				D5CF63C2569D6C46D2F86085 /* TodayScreen.swift in Sources */,
+				4FC9075AB01CA5FB8F3C290D /* RecipeCards.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

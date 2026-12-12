@@ -161,7 +161,13 @@ export type Shared = {
     message: string;
     recipe_id?: string;
     photo?: string;
-    plan?: { recipe_ids: string[]; days: number; servings: number };
+    plan?: {
+      recipe_ids: string[];
+      days: number;
+      servings: number;
+      max_minutes: number;
+      leftovers: boolean;
+    };
     start_date?: string;
   };
   replies: { id: string; username: string; body: string }[];
@@ -267,6 +273,8 @@ export type Modal =
       event?: Journal;
       plan?: Plan;
     }
+  | { kind: "portable"; code?: string }
+  | { kind: "shareCode"; code: string; title: string }
   | { kind: "shared"; share: Shared }
   | { kind: "record"; event: Journal }
   | { kind: "pantry"; item?: PantryItem }

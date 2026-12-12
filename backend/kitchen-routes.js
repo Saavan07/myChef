@@ -11,6 +11,7 @@ const j = require("./journal");
 const { shop, catalog, snapshot } = require("./kitchen-core");
 const { feed } = require("./circle-routes");
 const provider = require("./assistant-provider");
+const cards = require("./recipe-card");
 
 async function photo(bytes) {
   if (
@@ -49,6 +50,30 @@ function install(app, { readUser, recipes, mutate, assistant = provider }) {
     const all = await recipes();
     res.json(catalog(all));
   });
+  app.post(
+    base + "/cards/preview",
+    throttle("cards", 50, 1, (r) => r.account.id),
+    async (req, res) => {
+      const user = await readUser(req.account.id);
+      res.json(
+        cards.preview(req.body || {}, user, await recipes(undefined, user)),
+      );
+    },
+  );
+  app.post(
+    base + "/cards/save",
+    throttle("cards-save", 25, 1, (r) => r.account.id),
+    async (req, res) => {
+      res.json(
+        await mutate(
+          req.account.id,
+          ["kitchen", "favorites", "meal_plans"],
+          async (user, db) =>
+            cards.save(req.body || {}, user, await recipes(db, user)),
+        ),
+      );
+    },
+  );
   app.get(base + "/kitchen", async (req, res) => {
     const db = getPool();
     const user = await readUser(req.account.id, db);
