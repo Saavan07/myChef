@@ -184,7 +184,8 @@ struct PlanRow: View {
         Text(KitchenFormat.date(entry.date)).hint()
       }
       if let r = k.recipe(entry.recipeId) {
-        let fits = r.dinner && r.prepTimeMinutes <= plan.maxMinutes
+        let fits = r.dinner && r.fitsPlan != false && r.prepTimeMinutes <= plan.maxMinutes
+        let warning = plan.leftoverWarnings?[entry.id]
         DishRow(
           dish: r,
           detail: entry.leftover
@@ -201,6 +202,7 @@ struct PlanRow: View {
           Text("This meal conflicts with your current settings.").font(.footnote.bold())
             .foregroundStyle(.orange)
         }
+        if let warning { Text(warning).font(.footnote.bold()) }
         if !plan.sourceReady(entry) {
           Text("Record the original batch before serving leftovers.").hint()
         }
@@ -224,6 +226,12 @@ struct PlanRow: View {
               Image(systemName: "arrow.left.arrow.right").frame(width: 42, height: 44)
             }.accessibilityLabel("Swap dinner").disabled(entry.locked)
           }
+          if entry.leftover && !done,
+            let source = plan.entries.first(where: { $0.id == entry.sourceEntryId }),
+            plan.finished(source) || (!source.locked && plan.progress?[source.id] == nil)
+          {
+            Button("Cook fresh") { store.show(.swap(entry)) }.buttonStyle(.chef(.soft))
+          }
           Button(
             done
               ? "View record"
@@ -231,7 +239,7 @@ struct PlanRow: View {
           ) {
             store.show(.cook(entry))
           }.buttonStyle(.chef(done ? .soft : .pine)).disabled(
-            !done && (!fits || !plan.sourceReady(entry)))
+            !done && (!fits || warning != nil || !plan.sourceReady(entry)))
         }.disabled(store.busy)
       } else {
         Text("This recipe is unavailable.").hint()
@@ -251,6 +259,9 @@ struct PlanForm: View {
   @State private var people: Int
   @State private var minutes: Int
   @State private var leftovers = false
+  @State private var nights: Set<Int> = [1, 3, 5]
+  private var reserved: Set<Int> { leftovers ? nights.filter { $0 < days } : [] }
+  private var pattern: String { (0..<days).map { reserved.contains($0) ? "l" : "c" }.joined() }
   @State private var goal = "balanced"
   @State private var budget = ""
   @State private var cuisines = Set<String>()
@@ -277,9 +288,43 @@ struct PlanForm: View {
           Spacer()
           TimePicker(minutes: $minutes)
         }
-        if days > 1 { Toggle("Cook extra for the next night", isOn: $leftovers) }
+        if days > 1 {
+          Toggle("Cook extra for the next night", isOn: $leftovers).onChange(of: leftovers) {
+            _, enabled in
+            if enabled && reserved.isEmpty { nights = [1, 3, 5] }
+          }
+        }
+        if days > 1 && leftovers {
+          VStack(alignment: .leading, spacing: 10) {
+            Text("Leftover nights").font(.subheadline.bold())
+            Text("Pick the nights to reheat. Each needs a fresh batch the day before.").hint()
+            Flow {
+              ForEach(1..<days, id: \.self) { n in
+                let next = Calendar.current.date(byAdding: .day, value: n, to: date) ?? date
+                Button {
+                  if nights.contains(n) {
+                    nights.remove(n)
+                  } else {
+                    nights.remove(n - 1)
+                    nights.remove(n + 1)
+                    nights.insert(n)
+                  }
+                } label: {
+                  Chip(
+                    title: next.formatted(.dateTime.weekday(.abbreviated).day()),
+                    selected: reserved.contains(n))
+                }.buttonStyle(.plain).accessibilityValue(
+                  reserved.contains(n) ? "Reheat" : "Cook fresh")
+              }
+            }
+          }.padding(.vertical, 5)
+        }
       } footer: {
-        if leftovers && days > 1 { Text("\((days+1)/2) cooking days for \(days) dinners.") }
+        if leftovers && days > 1 {
+          Text(
+            "\(days-reserved.count) cooking \(days-reserved.count == 1 ? "day" : "days") for \(days) dinners."
+          )
+        }
       }
       if again == nil {
         Section {
@@ -333,7 +378,8 @@ struct PlanForm: View {
     store.run {
       var fields: [String: Any] = [
         "start_date": KitchenFormat.day(date), "local_date": KitchenFormat.day(), "days": days,
-        "servings": people, "max_minutes": minutes, "leftovers": days > 1 && leftovers,
+        "servings": people, "max_minutes": minutes, "leftovers": !reserved.isEmpty,
+        "pattern": pattern,
         "goal": goal, "cuisines": Array(cuisines).sorted(),
       ]
       if !market.isEmpty { fields["store"] = market }
@@ -473,14 +519,18 @@ struct SwapScreen: View {
     ChefScroll {
       if let p = k.plan {
         Text(
-          "Choose a replacement within \(p.maxMinutes) minutes. Your list and any leftovers will update together."
+          entry.leftover
+            ? "Cook a fresh dinner on this night. Finished batches stay in your journal. Unstarted batches shrink to fit. Review your shopping list again after the change."
+            : "Choose a replacement within \(p.maxMinutes) minutes. Your list and any leftovers will update together."
         ).hint()
         TextField("Search dinners", text: $query).fieldBox()
-        let variants = k.variants.filter { $0.substitution?.original == entry.recipeId }
+        let variants = k.variants.filter {
+          !entry.leftover && $0.substitution?.original == entry.recipeId
+        }
         let dishes =
           (variants + store.myRecipes.filter { r in !variants.contains(where: { $0.id == r.id }) })
           .filter {
-            $0.dinner && $0.fitsPlan != false && $0.id != entry.recipeId
+            $0.dinner && $0.fitsPlan != false && (entry.leftover || $0.id != entry.recipeId)
               && $0.prepTimeMinutes <= p.maxMinutes
               && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query))
           }
@@ -494,6 +544,16 @@ struct SwapScreen: View {
           VStack {
             DishRow(dish: r)
             Button("Choose") {
+              if entry.leftover {
+                store.change(
+                  p.path,
+                  [
+                    "version": p.version, "entry_id": entry.id, "action": "fresh",
+                    "new_recipe_id": r.id,
+                  ], method: "PATCH", notice: "Fresh dinner planned. Shopping list updated."
+                ) { store.close() }
+                return
+              }
               store.change(
                 r.custom == true ? "/studio/save" : p.path + "/swap",
                 [
@@ -506,6 +566,7 @@ struct SwapScreen: View {
           }.panel(12)
         }
       }
-    }.navigationTitle("Swap " + KitchenFormat.date(entry.date, weekday: true))
+    }.navigationTitle(
+      (entry.leftover ? "Cook fresh on " : "Swap ") + KitchenFormat.date(entry.date, weekday: true))
   }
 }

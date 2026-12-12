@@ -181,6 +181,7 @@ export function Planner() {
                   r.eligible &&
                   r.fits_plan !== false &&
                   r.prep_time_minutes <= p.max_minutes;
+                const warning = p.leftover_warnings?.[e.id];
                 const started = p.progress?.[e.id];
                 return (
                   <article
@@ -270,12 +271,27 @@ export function Planner() {
                           </button>
                         </>
                       )}
+                      {leftover &&
+                        !done &&
+                        source &&
+                        (p.completions?.[source.id] ||
+                          (!source.locked && !p.progress?.[source.id])) && (
+                          <button
+                            type="button"
+                            className="secondary"
+                            disabled={busy}
+                            onClick={() => open({ kind: "swap", entry: e })}
+                          >
+                            Cook fresh
+                          </button>
+                        )}
                       <button
                         className={done ? "done-btn" : "secondary"}
                         onClick={() => open({ kind: "cook", entry: e })}
                         disabled={
                           !done &&
                           (!fits ||
+                            !!warning ||
                             (leftover &&
                               !!source &&
                               !p.completions?.[source.id]))
@@ -295,6 +311,7 @@ export function Planner() {
                         )}
                       </button>
                     </div>
+                    {warning && <small className="spanning">{warning}</small>}
                     {leftover && source && !p.completions?.[source.id] && (
                       <small className="spanning">
                         Finish {weekday(source.date)} first to serve this
@@ -454,7 +471,12 @@ export function PlanForm({
     [max, limit] = useState(
       draft?.max ?? Math.max(30, initial?.prep_time_minutes || 0),
     ),
-    [left, leftovers] = useState(draft?.left ?? false);
+    [left, leftovers] = useState(draft?.left ?? false),
+    [nights, setNights] = useState(draft?.nights ?? [1, 3, 5]);
+  const reserved = left ? nights.filter((n) => n < days) : [];
+  const pattern = Array.from({ length: days }, (_, i) =>
+    reserved.includes(i) ? "l" : "c",
+  ).join("");
   const [start, date] = useState(draft?.start ?? today()),
     [goal, choose] = useState(draft?.goal ?? "balanced"),
     [cuisines, pick] = useState<string[]>(draft?.cuisines ?? []),
@@ -475,7 +497,8 @@ export function PlanForm({
           days,
           servings,
           max_minutes: max,
-          leftovers: days > 1 && left,
+          leftovers: reserved.length > 0,
+          pattern,
           goal,
           cuisines,
           store: store || null,
@@ -577,20 +600,69 @@ export function PlanForm({
           </div>
         )}
         {days > 1 && (
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={left}
-              onChange={(e) => leftovers(e.target.checked)}
-            />
-            <span>
-              Cook extra for the next night
-              <small>
-                Plan {left ? Math.ceil(days / 2) : days} cooking{" "}
-                {days === 1 ? "day" : "days"} for {days} dinners.
-              </small>
-            </span>
-          </label>
+          <div className="stack compact">
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={left}
+                onChange={(e) => {
+                  if (
+                    e.target.checked &&
+                    !reserved.length &&
+                    !nights.some((n) => n < days)
+                  )
+                    setNights([1, 3, 5]);
+                  leftovers(e.target.checked);
+                }}
+              />
+              <span>
+                Cook extra for the next night
+                <small>
+                  Plan {days - reserved.length} cooking{" "}
+                  {days - reserved.length === 1 ? "day" : "days"} for {days}{" "}
+                  dinners.
+                </small>
+              </span>
+            </label>
+            {left && (
+              <div className="inset stack compact">
+                <b>Leftover nights</b>
+                <small>
+                  Pick the nights to reheat. Each needs a fresh batch the day
+                  before.
+                </small>
+                <div className="chips">
+                  {Array.from({ length: days - 1 }, (_, index) => {
+                    const n = index + 1;
+                    const dt = new Date((start || today()) + "T12:00:00");
+                    dt.setDate(dt.getDate() + n);
+                    return (
+                      <Choice
+                        key={n}
+                        selected={reserved.includes(n)}
+                        onClick={() => {
+                          setNights(
+                            nights.includes(n)
+                              ? nights.filter((i) => i !== n)
+                              : [
+                                  ...nights.filter((i) => Math.abs(i - n) > 1),
+                                  n,
+                                ],
+                          );
+                        }}
+                      >
+                        {dt.toLocaleDateString("en-US", {
+                          weekday: "short",
+                          day: "numeric",
+                          month: "short",
+                        })}
+                      </Choice>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
         )}
         {!again && (
           <>
@@ -669,6 +741,7 @@ export function PlanForm({
                 servings,
                 max,
                 left,
+                nights,
                 goal,
                 cuisines,
                 budget,
@@ -805,7 +878,8 @@ export function Schedule({
 export function Swap({ entry: e }: { entry: Entry }) {
   const { kitchen: k, recipe, save, planPath, close, busy, open } = useSigned();
   const p = k.plan!,
-    current = recipe(e.recipe_id);
+    current = recipe(e.recipe_id),
+    fresh = e.kind === "leftover";
   const [query, search] = useState("");
   const results = k.recipes.filter(
     (r) =>
@@ -813,7 +887,7 @@ export function Swap({ entry: e }: { entry: Entry }) {
       r.eligible &&
       r.fits_plan !== false &&
       r.prep_time_minutes <= p.max_minutes &&
-      r.id !== e.recipe_id &&
+      (fresh || r.id !== e.recipe_id) &&
       r.name.toLowerCase().includes(query.toLowerCase()),
   );
   const variants = k.variants.filter(
@@ -823,12 +897,18 @@ export function Swap({ entry: e }: { entry: Entry }) {
       r.prep_time_minutes <= p.max_minutes,
   );
   return (
-    <Sheet title={"Swap " + weekday(e.date)} eyebrow={current?.name}>
+    <Sheet
+      title={(fresh ? "Cook fresh on " : "Swap ") + weekday(e.date)}
+      eyebrow={current?.name}
+    >
       <p>
-        Choose a replacement within {p.max_minutes} minutes. Linked leftovers
-        update with it and shopping checkmarks reset.
+        {fresh
+          ? "Choose a fresh dinner for this night. Finished batches stay in your journal. Unstarted batches shrink to fit. Review shopping items again after the change."
+          : "Choose a replacement within " +
+            p.max_minutes +
+            " minutes. Linked leftovers update with it and shopping checkmarks reset."}
       </p>
-      {variants.length > 0 && (
+      {!fresh && variants.length > 0 && (
         <div className="inset">
           <h3>Try a substitution</h3>
           {variants.map((r) => (
@@ -853,22 +933,24 @@ export function Swap({ entry: e }: { entry: Entry }) {
           placeholder="Search dishes"
         />
       </label>
-      <button
-        className="secondary"
-        disabled={busy || !results.length}
-        onClick={() =>
-          save(
-            planPath + "/swap-auto",
-            "POST",
-            { version: p.version, entry_id: e.id },
-            "Dinner swapped.",
-            close,
-          )
-        }
-      >
-        <RefreshCw />
-        Pick for me
-      </button>
+      {!fresh && (
+        <button
+          className="secondary"
+          disabled={busy || !results.length}
+          onClick={() =>
+            save(
+              planPath + "/swap-auto",
+              "POST",
+              { version: p.version, entry_id: e.id },
+              "Dinner swapped.",
+              close,
+            )
+          }
+        >
+          <RefreshCw />
+          Pick for me
+        </button>
+      )}
       {results.map((r) => (
         <div className="between" key={r.id}>
           <button
@@ -889,10 +971,17 @@ export function Swap({ entry: e }: { entry: Entry }) {
             disabled={busy}
             onClick={() =>
               save(
-                planPath + "/swap",
-                "POST",
-                { version: p.version, entry_id: e.id, new_recipe_id: r.id },
-                "Dinner swapped. Shopping list updated.",
+                fresh ? planPath : planPath + "/swap",
+                fresh ? "PATCH" : "POST",
+                {
+                  version: p.version,
+                  entry_id: e.id,
+                  new_recipe_id: r.id,
+                  ...(fresh ? { action: "fresh" } : {}),
+                },
+                fresh
+                  ? "Fresh dinner planned. Shopping list updated."
+                  : "Dinner swapped. Shopping list updated.",
                 close,
               )
             }

@@ -260,6 +260,19 @@ try {
   assert.equal(pantry.pantry.find((i) => i.name === "rice").quantity, 4);
   assert.equal(pantry.pantry.length, 2);
   assert.equal((await a.request(cookPath)).completion, null);
+  const fresh = {
+    action: "fresh",
+    entry_id: plan.entries[1].id,
+    new_recipe_id: "r4",
+    version: (await a.request(cookPath)).version,
+  };
+  await b.request(path, "PATCH", fresh, 403);
+  const split = await a.request(path, "PATCH", fresh);
+  assert.equal(split.entries[1].kind, "cook");
+  assert.equal(split.entries[0].servings, 2);
+  assert.equal(split.entries[1].servings, 2);
+  assert.equal((await a.request(leftoverPath)).entry.kind, "cook");
+  await a.request(path, "PATCH", fresh, 409);
   assert.equal(
     (await a.request(`${prefix}/meal-plans`))[0].purchases.length,
     1,

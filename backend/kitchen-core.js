@@ -144,7 +144,16 @@ function snapshot(
     legacy: user.meal_plans
       .filter((p) => !p.entries)
       .map((p) => ({ id: p.id, count: p.recipe_ids?.length || 0 })),
-    plan: plan || null,
+    plan: plan
+      ? {
+          ...plan,
+          leftover_warnings: Object.fromEntries(
+            plan.entries
+              .map((e) => [e.id, k.leftoverWarning(plan, e)])
+              .filter(([, warning]) => warning),
+          ),
+        }
+      : null,
     list,
     history: events,
     circle,
@@ -173,6 +182,8 @@ function cooking(plan, entryId, all, user) {
   if (!recipe?.base_servings)
     throw new d.InputError("Recipe not available for guided cooking.", 409);
   const completion = k.completeEntry(plan, entry.id);
+  const warning = k.leftoverWarning(plan, entry);
+  if (warning) throw new d.InputError(warning, 422);
   const prefs = d.forPlan(user, plan);
   if (!completion) d.preferences(prefs, all);
   if (!completion && !d.eligible(recipe, prefs, plan.max_minutes))
@@ -304,6 +315,52 @@ function editPlan(user, plan, payload, all, events) {
     if (!entry || typeof payload.locked !== "boolean")
       throw new d.InputError("Choose a cooking day to keep.");
     entry.locked = payload.locked;
+  } else if (payload.action === "fresh") {
+    const entry = plan.entries.find((e) => e.id === payload.entry_id);
+    if (!entry || entry.kind !== "leftover" || k.completeEntry(plan, entry.id))
+      throw new d.InputError("Choose an unserved leftover night.", 409);
+    const source = plan.entries.find((e) => e.id === entry.source_entry_id);
+    if (
+      !source ||
+      (!k.completeEntry(plan, source.id) &&
+        (source.locked || plan.progress?.[source.id]))
+    )
+      throw new d.InputError(
+        "Finish or unlock the original batch before changing its size.",
+        409,
+      );
+    const dish = d
+      .matchingRecipes(all, d.forPlan(user, plan), plan.max_minutes)
+      .find((r) => r.id === payload.new_recipe_id);
+    if (!dish)
+      throw new d.InputError(
+        "Choose a dinner within your diet and time limit.",
+        422,
+      );
+
+    // Evaluate the revised batch sizes before changing anything in the kitchen.
+    const preview = d.syncPlan({
+      ...plan,
+      progress: {},
+      entries: plan.entries.map((e) =>
+        e === entry
+          ? { ...e, kind: "cook", source_entry_id: null, recipe_id: dish.id }
+          : { ...e },
+      ),
+    });
+    const { stock } = m.replacementOptions(user, preview, entry, all);
+    if (m.evaluate(dish, user, plan.servings, stock, plan.store).unavailable)
+      throw new d.InputError(
+        "This dinner needs an item marked unavailable at your store.",
+        422,
+      );
+    Object.assign(entry, {
+      kind: "cook",
+      source_entry_id: null,
+      recipe_id: dish.id,
+      locked: false,
+    });
+    if (plan.progress) delete plan.progress[entry.id];
   } else if (payload.action === "store") {
     const name = payload.store;
     if (

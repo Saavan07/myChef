@@ -17,6 +17,19 @@ function checkPantry(user, revision) {
 function completeEntry(plan, id) {
   return plan.completions?.[id] || null;
 }
+// The recorded time is an upper bound on freshness. Storage conditions
+// and the actual time a meal was prepared cannot be inferred from a plan.
+function leftoverWarning(plan, entry, now = Date.now()) {
+  if (entry.kind !== "leftover" || completeEntry(plan, entry.id)) return null;
+  const source = completeEntry(plan, entry.source_entry_id);
+  if (!source) return null;
+  const age = now - Date.parse(source.recorded_at);
+  if (!Number.isFinite(age) || age < 0)
+    return "The original cooking time is uncertain. Skip these leftovers and cook fresh.";
+  if (age >= 4 * 86400000)
+    return "This batch was logged at least 4 days ago. Discard refrigerated leftovers and cook fresh.";
+  return null;
+}
 function hasCompletions(plan) {
   return Object.keys(plan.completions || {}).length > 0;
 }
@@ -210,6 +223,8 @@ function finishDinner(user, plan, entryId, payload, recipes) {
       "Record the original cooking day before serving its reserved leftovers.",
       409,
     );
+  const warning = leftoverWarning(plan, entry);
+  if (warning) throw new d.InputError(warning, 422);
   const expected = cookingUsage(entry, recipe, user.pantry);
   if (
     !Array.isArray(payload.used_ingredients) ||
@@ -317,6 +332,7 @@ function undoDinner(user, plan, entryId, payload) {
   user.pantry = next;
   delete plan.completions[entryId];
   delete plan.progress[entryId];
+  d.syncPlan(plan);
   plan.checked = [];
   plan.version++;
   return pantryResult(user);
@@ -326,6 +342,7 @@ module.exports = {
   pantryResult,
   checkPantry,
   completeEntry,
+  leftoverWarning,
   hasCompletions,
   remainingEntries,
   ensureRemainingMealsMatch,

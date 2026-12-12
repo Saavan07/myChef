@@ -270,3 +270,137 @@ test("blank observations stay unknown and invalid observations do not mutate inv
   assert.equal(user.pantry[0].quantity, 1);
   assert.equal(k.hasCompletions(plan), false);
 });
+
+test("stale batches cannot enter reheat mode, advance, or be recorded as served", () => {
+  const core = require("../backend/kitchen-core");
+  const { user, plan } = setup(true);
+  user.kitchen = { prices: [], recipes: [] };
+  const [original, leftover] = plan.entries;
+  k.finishDinner(user, plan, original.id, finishPayload(user, plan), [stir]);
+  const source = plan.completions[original.id];
+  const prepared = Date.parse(source.recorded_at);
+  assert.equal(
+    k.leftoverWarning(plan, leftover, prepared + 4 * 86400000 - 1),
+    null,
+  );
+  assert.match(
+    k.leftoverWarning(plan, leftover, prepared + 4 * 86400000),
+    /4 days/,
+  );
+  for (const invalid of [
+    "unknown",
+    new Date(Date.now() + 60000).toISOString(),
+    new Date(prepared - 4 * 86400000).toISOString(),
+  ]) {
+    source.recorded_at = invalid;
+    const before = structuredClone(plan);
+    assert.match(
+      core.snapshot(user, [stir], [], plan.id).plan.leftover_warnings[
+        leftover.id
+      ],
+      /cook fresh/,
+    );
+    assert.throws(() => core.cooking(plan, leftover.id, [stir], user), {
+      status: 422,
+    });
+    assert.throws(
+      () =>
+        core.advance(user, plan, leftover.id, { version: plan.version }, [
+          stir,
+        ]),
+      { status: 422 },
+    );
+    assert.throws(
+      () =>
+        k.finishDinner(
+          user,
+          plan,
+          leftover.id,
+          finishPayload(user, plan, leftover),
+          [stir],
+        ),
+      { status: 422 },
+    );
+    assert.deepEqual(plan, before);
+  }
+});
+
+test("fresh dinners preserve completed portions, journal and pantry even when cooking the same dish", () => {
+  const core = require("../backend/kitchen-core");
+  const { user, plan } = setup(true);
+  const [original, leftover] = plan.entries;
+  k.finishDinner(user, plan, original.id, finishPayload(user, plan), [stir]);
+  const before = structuredClone(user.pantry);
+  const finished = structuredClone(plan.completions);
+  plan.progress[leftover.id] = { recipe_id: stir.id, servings: 2, step: 0 };
+  plan.checked = ["test"];
+  core.editPlan(
+    user,
+    plan,
+    {
+      action: "fresh",
+      version: plan.version,
+      entry_id: leftover.id,
+      new_recipe_id: stir.id,
+    },
+    [stir],
+  );
+  assert.equal(original.servings, 4);
+  assert.equal(leftover.servings, 2);
+  assert.equal(leftover.kind, "cook");
+  assert.equal(leftover.source_entry_id, null);
+  assert.equal(plan.progress[leftover.id], undefined);
+  assert.deepEqual(plan.checked, []);
+  assert.deepEqual(user.pantry, before);
+  assert.deepEqual(plan.completions, finished);
+  assert(core.cooking(plan, leftover.id, [stir], user).usage.length > 0);
+  k.undoDinner(user, plan, original.id, {
+    version: plan.version,
+    pantry_revision: k.pantryRevision(user.pantry),
+  });
+  assert.equal(original.servings, 2);
+  assert.equal(user.pantry[0].quantity, 1);
+});
+
+test("splitting batches respects started or kept meals, store stock, plan filters and serving counts", () => {
+  const core = require("../backend/kitchen-core");
+  const { user, plan } = setup(true);
+  const [original, leftover] = plan.entries;
+  const change = {
+    action: "fresh",
+    version: plan.version,
+    entry_id: leftover.id,
+    new_recipe_id: stir.id,
+  };
+  const split = () => core.editPlan(user, plan, change, [stir]);
+  original.locked = true;
+  assert.throws(split, { status: 409 });
+  original.locked = false;
+  plan.progress[original.id] = { step: 1 };
+  assert.throws(split, { status: 409 });
+  delete plan.progress[original.id];
+  plan.filters = { dietary_preferences: [], dietary_restrictions: ["rice"] };
+  assert.throws(split, { status: 422 });
+  delete plan.filters;
+  plan.store = "Market";
+  user.kitchen = {
+    prices: [
+      {
+        name: "rice",
+        unit: "cup",
+        quantity: 2,
+        store: "Market",
+        stock: "unavailable",
+        cents: null,
+      },
+    ],
+  };
+  assert.throws(split, { status: 422 });
+  assert.equal(original.servings, 4);
+  assert.equal(leftover.kind, "leftover");
+  plan.store = null;
+  split();
+  assert.equal(original.servings, 2);
+  assert.equal(leftover.kind, "cook");
+  assert.throws(split, { status: 409 });
+});

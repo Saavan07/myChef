@@ -113,6 +113,9 @@ function snapshot(plan) {
     servings: plan.servings,
     max_minutes: plan.max_minutes,
     leftovers: plan.entries.some((e) => e.kind === "leftover"),
+    pattern: plan.entries
+      .map((e) => (e.kind === "leftover" ? "l" : "c"))
+      .join(""),
     recipe_ids: plan.entries
       .filter((e) => e.kind === "cook")
       .map((e) => e.recipe_id),

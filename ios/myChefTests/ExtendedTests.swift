@@ -253,6 +253,31 @@ import XCTest
     XCTAssertEqual(store.plan?.entries[0].servings, 2)
     XCTAssertEqual(store.kitchen?.list?.estimate?.cents, adapted.totalCents)
   }
+  func testIrregularBatchScheduleAndCookingFresh() async throws {
+    let p: Plan = try await store.request(
+      "/meal-plan/generate", method: "POST",
+      fields: [
+        "start_date": day, "days": 5, "servings": 2, "leftovers": true, "pattern": "clccl",
+        "max_minutes": 35,
+      ])
+    XCTAssertTrue(p.code.contains("/clccl/"))
+    XCTAssertEqual(p.entries.map(\.servings), [4, 2, 2, 4, 2])
+    try await store.write(
+      p.path, method: "PATCH",
+      fields: [
+        "action": "fresh", "entry_id": p.entries[1].id, "new_recipe_id": "d1", "version": p.version,
+      ])
+    try await store.refresh(p.id)
+    let changed = try XCTUnwrap(store.plan)
+    XCTAssertEqual(changed.entries.map(\.servings), [2, 2, 2, 4, 2])
+    XCTAssertTrue(changed.code.contains("/ccccl/"))
+    XCTAssertNil(changed.entries[1].sourceEntryId)
+    XCTAssertEqual(changed.entries[1].recipeId, "d1")
+    let imported: CodePreview = try await store.request(
+      "/cards/preview", method: "POST", fields: ["code": changed.code, "start_date": day])
+    XCTAssertTrue(imported.allowed)
+    XCTAssertEqual(imported.totalCents, store.kitchen?.list?.estimate?.cents)
+  }
   func testFailsClosedOnUnreadableState() async throws {
     let bad = Data("{\"schema\":999}".utf8)
     try Sandbox(root: root).write(bad, to: "kitchen.json")

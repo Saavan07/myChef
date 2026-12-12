@@ -1369,10 +1369,17 @@ var myChefRules = (() => {
           throw new InputError("Choose a valid start date.");
         return date;
       }
+      function batchPattern(days, leftovers, pattern) {
+        if (pattern === void 0)
+          return (leftovers ? "cl" : "c").repeat(days).slice(0, days);
+        if (typeof pattern !== "string" || pattern.length !== days || !/^c[cl]{0,6}$/.test(pattern) || pattern.includes("ll") || pattern.includes("l") !== leftovers)
+          throw new InputError("Choose a cooking day before each leftover night.");
+        return pattern;
+      }
       function syncPlan(plan) {
         for (const entry of plan.entries) {
           if (entry.kind === "cook")
-            entry.servings = plan.servings * (1 + plan.entries.filter((e) => e.source_entry_id === entry.id).length);
+            entry.servings = plan.completions?.[entry.id]?.servings ?? plan.servings * (1 + plan.entries.filter((e) => e.source_entry_id === entry.id).length);
           else {
             const source = plan.entries.find((e) => e.id === entry.source_entry_id);
             entry.recipe_id = source.recipe_id;
@@ -1394,6 +1401,7 @@ var myChefRules = (() => {
         const max = number(payload.max_minutes, "Cooking time", 10, 120, true);
         if (typeof payload.leftovers !== "boolean")
           throw new InputError("Choose whether to plan leftovers.");
+        const pattern = batchPattern(days, payload.leftovers, payload.pattern);
         const candidates = matchingRecipes(recipes, user, max);
         if (!candidates.length)
           throw new InputError(
@@ -1417,7 +1425,7 @@ var myChefRules = (() => {
           if (day.getUTCFullYear() > 2099)
             throw new InputError("The plan must end before 2100.");
           const previous = plan.entries.at(-1);
-          const leftover = payload.leftovers && index % 2 === 1;
+          const leftover = pattern[index] === "l";
           plan.entries.push({
             id: randomUUID(),
             date: day.toISOString().slice(0, 10),
@@ -1557,6 +1565,7 @@ var myChefRules = (() => {
         chooseRecipe,
         dateString,
         generatePlan,
+        batchPattern,
         syncPlan,
         planFrom,
         checkVersion,
@@ -1588,6 +1597,17 @@ var myChefRules = (() => {
       }
       function completeEntry(plan, id) {
         return plan.completions?.[id] || null;
+      }
+      function leftoverWarning(plan, entry, now = Date.now()) {
+        if (entry.kind !== "leftover" || completeEntry(plan, entry.id)) return null;
+        const source = completeEntry(plan, entry.source_entry_id);
+        if (!source) return null;
+        const age = now - Date.parse(source.recorded_at);
+        if (!Number.isFinite(age) || age < 0)
+          return "The original cooking time is uncertain. Skip these leftovers and cook fresh.";
+        if (age >= 4 * 864e5)
+          return "This batch was logged at least 4 days ago. Discard refrigerated leftovers and cook fresh.";
+        return null;
       }
       function hasCompletions(plan) {
         return Object.keys(plan.completions || {}).length > 0;
@@ -1759,6 +1779,8 @@ var myChefRules = (() => {
             "Record the original cooking day before serving its reserved leftovers.",
             409
           );
+        const warning = leftoverWarning(plan, entry);
+        if (warning) throw new d.InputError(warning, 422);
         const expected = cookingUsage(entry, recipe, user.pantry);
         if (!Array.isArray(payload.used_ingredients) || payload.used_ingredients.length !== expected.length)
           throw new d.InputError("Review each ingredient amount before finishing.");
@@ -1858,6 +1880,7 @@ var myChefRules = (() => {
         user.pantry = next;
         delete plan.completions[entryId];
         delete plan.progress[entryId];
+        d.syncPlan(plan);
         plan.checked = [];
         plan.version++;
         return pantryResult(user);
@@ -1867,6 +1890,7 @@ var myChefRules = (() => {
         pantryResult,
         checkPantry,
         completeEntry,
+        leftoverWarning,
         hasCompletions,
         remainingEntries,
         ensureRemainingMealsMatch,
@@ -3948,7 +3972,12 @@ var myChefRules = (() => {
             completed: Object.keys(p.completions || {}).length
           })),
           legacy: user.meal_plans.filter((p) => !p.entries).map((p) => ({ id: p.id, count: p.recipe_ids?.length || 0 })),
-          plan: plan || null,
+          plan: plan ? {
+            ...plan,
+            leftover_warnings: Object.fromEntries(
+              plan.entries.map((e) => [e.id, k.leftoverWarning(plan, e)]).filter(([, warning]) => warning)
+            )
+          } : null,
           list,
           history: events,
           circle,
@@ -3977,6 +4006,8 @@ var myChefRules = (() => {
         if (!recipe?.base_servings)
           throw new d.InputError("Recipe not available for guided cooking.", 409);
         const completion = k.completeEntry(plan, entry.id);
+        const warning = k.leftoverWarning(plan, entry);
+        if (warning) throw new d.InputError(warning, 422);
         const prefs = d.forPlan(user, plan);
         if (!completion) d.preferences(prefs, all);
         if (!completion && !d.eligible(recipe, prefs, plan.max_minutes))
@@ -4090,6 +4121,42 @@ var myChefRules = (() => {
           if (!entry || typeof payload.locked !== "boolean")
             throw new d.InputError("Choose a cooking day to keep.");
           entry.locked = payload.locked;
+        } else if (payload.action === "fresh") {
+          const entry = plan.entries.find((e) => e.id === payload.entry_id);
+          if (!entry || entry.kind !== "leftover" || k.completeEntry(plan, entry.id))
+            throw new d.InputError("Choose an unserved leftover night.", 409);
+          const source = plan.entries.find((e) => e.id === entry.source_entry_id);
+          if (!source || !k.completeEntry(plan, source.id) && (source.locked || plan.progress?.[source.id]))
+            throw new d.InputError(
+              "Finish or unlock the original batch before changing its size.",
+              409
+            );
+          const dish = d.matchingRecipes(all, d.forPlan(user, plan), plan.max_minutes).find((r) => r.id === payload.new_recipe_id);
+          if (!dish)
+            throw new d.InputError(
+              "Choose a dinner within your diet and time limit.",
+              422
+            );
+          const preview = d.syncPlan({
+            ...plan,
+            progress: {},
+            entries: plan.entries.map(
+              (e) => e === entry ? { ...e, kind: "cook", source_entry_id: null, recipe_id: dish.id } : { ...e }
+            )
+          });
+          const { stock } = m.replacementOptions(user, preview, entry, all);
+          if (m.evaluate(dish, user, plan.servings, stock, plan.store).unavailable)
+            throw new d.InputError(
+              "This dinner needs an item marked unavailable at your store.",
+              422
+            );
+          Object.assign(entry, {
+            kind: "cook",
+            source_entry_id: null,
+            recipe_id: dish.id,
+            locked: false
+          });
+          if (plan.progress) delete plan.progress[entry.id];
         } else if (payload.action === "store") {
           const name = payload.store;
           if (name !== null && (typeof name !== "string" || !user.kitchen.prices.some((i) => i.store === name)))
@@ -4170,18 +4237,19 @@ var myChefRules = (() => {
           throw invalid();
         let plan = null;
         if (week) {
-          if (!/^[1-7]$/.test(fields[2]) || !/^[1-8]$/.test(fields[3]) || !/^[1-9]\d{1,2}$/.test(fields[4]) || Number(fields[4]) > 120 || !["0", "1"].includes(fields[5]))
+          if (!/^[1-7]$/.test(fields[2]) || !/^[1-8]$/.test(fields[3]) || !/^[1-9]\d{1,2}$/.test(fields[4]) || Number(fields[4]) > 120 || !/^(?:[01]|c[cl]{0,6})$/.test(fields[5]))
             throw invalid();
           plan = {
             days: Number(fields[2]),
             servings: Number(fields[3]),
             max_minutes: Number(fields[4]),
-            leftovers: fields[5] === "1"
+            leftovers: fields[5] === "1" || fields[5].includes("l"),
+            ...fields[5].startsWith("c") ? { pattern: fields[5] } : {}
           };
           if (plan.leftovers && plan.days === 1) throw invalid();
-        }
-        if (ids.length !== (week ? Math.ceil(plan.days / (plan.leftovers ? 2 : 1)) : 1))
-          throw invalid();
+          const pattern = d.batchPattern(plan.days, plan.leftovers, plan.pattern);
+          if (ids.length !== pattern.replaceAll("l", "").length) throw invalid();
+        } else if (ids.length !== 1) throw invalid();
         try {
           const dishes = ids.map((id) => s.resolve(id, seedRecipes));
           if (week && dishes.some(
@@ -4245,8 +4313,9 @@ var myChefRules = (() => {
         }
         const rows = [], used = [];
         let stock = user.pantry, allowed = true;
+        const batches = plan ? d.batchPattern(plan.days, plan.leftovers, plan.pattern).match(/cl?/g) : ["c"];
         for (const [index, dish] of dishes.entries()) {
-          const count = servings * (plan?.leftovers && index * 2 + 1 < plan.days ? 2 : 1);
+          const count = servings * batches[index].length;
           const conflict = !d.matchesDiet(dish, user);
           let chosen = dish;
           if (conflict && input.adapt === true) {

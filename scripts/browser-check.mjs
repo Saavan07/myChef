@@ -228,6 +228,19 @@ await withBrowser(async (client) => {
       .setInputFiles("frontend/public/food/d1.webp");
     await text("Saved your private photo.");
     await sheet("Close");
+    await nav("Planner");
+    await click("Cook fresh", rows.nth(1));
+    await sheet("Choose " + target);
+    await closed();
+    const revised = (await kitchen()).plan;
+    assert.equal(revised.entries[1].kind, "cook");
+    assert.equal(revised.entries[1].recipe_id, "d1");
+    assert.equal(revised.entries[0].servings, 4);
+    assert.equal(revised.entries[3].kind, "leftover");
+    assert.equal(
+      revised.completions[revised.entries[0].id].feedback.notes,
+      "I added more salsa.",
+    );
     await nav("Journal");
     await text("I added more salsa.");
     await layout("journal");

@@ -5,14 +5,18 @@ extension Plan {
     let meals = entries.filter { !$0.leftover }.map(\.recipeId)
     return SharePlan(
       recipeIds: meals, days: entries.count, servings: servings,
-      leftovers: meals.count != entries.count, maxMinutes: maxMinutes
+      leftovers: meals.count != entries.count,
+      pattern: entries.map { $0.leftover ? "l" : "c" }.joined(), maxMinutes: maxMinutes
     ).code
   }
 }
 extension SharePlan {
   var code: String {
-    [
-      "MC1", "W", String(days), String(servings), String(maxMinutes), leftovers ? "1" : "0",
+    let alternating = String("clclclc".prefix(days))
+    let schedule =
+      leftovers ? (pattern == nil || pattern == alternating ? "1" : pattern ?? "1") : "0"
+    return [
+      "MC1", "W", String(days), String(servings), String(maxMinutes), schedule,
       recipeIds.joined(separator: ","),
     ].joined(separator: "/")
   }

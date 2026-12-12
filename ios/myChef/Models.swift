@@ -104,6 +104,7 @@ struct Plan: Decodable, Identifiable {
   let servings, version, maxMinutes: Int
   let entries: [Entry]
   let completions: [String: Meal]?
+  let leftoverWarnings: [String: String]?
   let progress: [String: CookingProgress]?
   let purchases: [Receipt]?
   struct Filters: Decodable {
@@ -188,6 +189,7 @@ struct SharePlan: Decodable {
   let recipeIds: [String]
   let days, servings: Int
   let leftovers: Bool
+  let pattern: String?
   let maxMinutes: Int
 }
 struct SharedContent: Decodable {

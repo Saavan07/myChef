@@ -165,7 +165,10 @@ export function HomePage() {
   const count = kitchen?.list?.shopping_list_items.filter(
     (i) => !i.checked,
   ).length;
-  const eligible = r?.eligible !== false || done;
+  const warning = entry && plan?.leftover_warnings?.[entry.id];
+  const eligible =
+    (r?.eligible !== false && (!entry || r?.fits_plan !== false) && !warning) ||
+    done;
   function discover() {
     setSearch("");
     go("Recipes");
@@ -223,7 +226,8 @@ export function HomePage() {
             </div>
             {!eligible && (
               <p className="white">
-                Your saved dietary settings no longer match this dinner.
+                {warning ||
+                  "Your dietary settings no longer match this dinner."}
               </p>
             )}
             <div className="actions">

@@ -350,7 +350,9 @@ function installUserRoutes(app, { assistant } = {}) {
           user,
           plan,
           req.body || {},
-          req.body?.action === "replan" ? await recipes(db, user) : [],
+          ["replan", "fresh"].includes(req.body?.action)
+            ? await recipes(db, user)
+            : [],
           req.body?.action === "replan" ? await journal.history(user, db) : [],
         );
       }),

@@ -32,21 +32,20 @@ function parse(code) {
       !/^[1-8]$/.test(fields[3]) ||
       !/^[1-9]\d{1,2}$/.test(fields[4]) ||
       Number(fields[4]) > 120 ||
-      !["0", "1"].includes(fields[5])
+      !/^(?:[01]|c[cl]{0,6})$/.test(fields[5])
     )
       throw invalid();
     plan = {
       days: Number(fields[2]),
       servings: Number(fields[3]),
       max_minutes: Number(fields[4]),
-      leftovers: fields[5] === "1",
+      leftovers: fields[5] === "1" || fields[5].includes("l"),
+      ...(fields[5].startsWith("c") ? { pattern: fields[5] } : {}),
     };
     if (plan.leftovers && plan.days === 1) throw invalid();
-  }
-  if (
-    ids.length !== (week ? Math.ceil(plan.days / (plan.leftovers ? 2 : 1)) : 1)
-  )
-    throw invalid();
+    const pattern = d.batchPattern(plan.days, plan.leftovers, plan.pattern);
+    if (ids.length !== pattern.replaceAll("l", "").length) throw invalid();
+  } else if (ids.length !== 1) throw invalid();
   try {
     const dishes = ids.map((id) => s.resolve(id, seedRecipes));
     if (
@@ -129,9 +128,11 @@ function preview(input, user, all) {
     used = [];
   let stock = user.pantry,
     allowed = true;
+  const batches = plan
+    ? d.batchPattern(plan.days, plan.leftovers, plan.pattern).match(/cl?/g)
+    : ["c"];
   for (const [index, dish] of dishes.entries()) {
-    const count =
-      servings * (plan?.leftovers && index * 2 + 1 < plan.days ? 2 : 1);
+    const count = servings * batches[index].length;
     const conflict = !d.matchesDiet(dish, user);
     let chosen = dish;
     if (conflict && input.adapt === true) {

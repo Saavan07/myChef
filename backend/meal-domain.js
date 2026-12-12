@@ -357,12 +357,29 @@ function dateString(value) {
     throw new InputError("Choose a valid start date.");
   return date;
 }
+// Each cook can reserve one dinner for the following day. Older plans only
+// specify a yes/no preference, which means alternating cook and reheat.
+function batchPattern(days, leftovers, pattern) {
+  if (pattern === undefined)
+    return (leftovers ? "cl" : "c").repeat(days).slice(0, days);
+  if (
+    typeof pattern !== "string" ||
+    pattern.length !== days ||
+    !/^c[cl]{0,6}$/.test(pattern) ||
+    pattern.includes("ll") ||
+    pattern.includes("l") !== leftovers
+  )
+    throw new InputError("Choose a cooking day before each leftover night.");
+  return pattern;
+}
 function syncPlan(plan) {
   for (const entry of plan.entries) {
     if (entry.kind === "cook")
       entry.servings =
+        plan.completions?.[entry.id]?.servings ??
         plan.servings *
-        (1 + plan.entries.filter((e) => e.source_entry_id === entry.id).length);
+          (1 +
+            plan.entries.filter((e) => e.source_entry_id === entry.id).length);
     else {
       const source = plan.entries.find((e) => e.id === entry.source_entry_id);
       entry.recipe_id = source.recipe_id;
@@ -388,6 +405,7 @@ function generatePlan(payload, user, recipes) {
   const max = number(payload.max_minutes, "Cooking time", 10, 120, true);
   if (typeof payload.leftovers !== "boolean")
     throw new InputError("Choose whether to plan leftovers.");
+  const pattern = batchPattern(days, payload.leftovers, payload.pattern);
   const candidates = matchingRecipes(recipes, user, max);
   if (!candidates.length)
     throw new InputError(
@@ -411,7 +429,7 @@ function generatePlan(payload, user, recipes) {
     if (day.getUTCFullYear() > 2099)
       throw new InputError("The plan must end before 2100.");
     const previous = plan.entries.at(-1);
-    const leftover = payload.leftovers && index % 2 === 1;
+    const leftover = pattern[index] === "l";
     plan.entries.push({
       id: randomUUID(),
       date: day.toISOString().slice(0, 10),
@@ -564,6 +582,7 @@ module.exports = {
   chooseRecipe,
   dateString,
   generatePlan,
+  batchPattern,
   syncPlan,
   planFrom,
   checkVersion,

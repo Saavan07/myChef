@@ -95,6 +95,7 @@ export type Plan = {
   max_minutes: number;
   recipe_ids: string[];
   completions?: Record<string, Completion>;
+  leftover_warnings?: Record<string, string>;
   progress: Record<string, Progress>;
   checked: string[];
   purchases?: { recorded_at: string; items: Ingredient[] }[];
@@ -173,6 +174,7 @@ export type Shared = {
       servings: number;
       max_minutes: number;
       leftovers: boolean;
+      pattern?: string;
     };
     start_date?: string;
   };
@@ -262,6 +264,7 @@ export type Modal =
         servings: number;
         max: number;
         left: boolean;
+        nights?: number[];
         goal: string;
         cuisines: string[];
         budget: string;

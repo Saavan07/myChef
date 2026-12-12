@@ -9,6 +9,7 @@ type Week = {
   servings: number;
   max_minutes: number;
   leftovers: boolean;
+  pattern?: string;
   recipe_ids: string[];
 };
 type Preview = {
@@ -43,7 +44,11 @@ export function codeForWeek(p: Week) {
     p.days,
     p.servings,
     p.max_minutes,
-    p.leftovers ? 1 : 0,
+    p.pattern && p.leftovers && p.pattern !== "cl".repeat(4).slice(0, p.days)
+      ? p.pattern
+      : p.leftovers
+        ? 1
+        : 0,
     p.recipe_ids.join(","),
   ].join("/");
 }
@@ -51,6 +56,7 @@ export function planCode(p: Plan) {
   return codeForWeek({
     ...p,
     days: p.entries.length,
+    pattern: p.entries.map((e) => (e.kind === "leftover" ? "l" : "c")).join(""),
     leftovers: p.entries.some((e) => e.kind === "leftover"),
     recipe_ids: p.entries
       .filter((e) => e.kind === "cook")

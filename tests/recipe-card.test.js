@@ -143,3 +143,30 @@ test("adapting a plan keeps compatible meals intact and enforces the time limit"
     { status: 400 },
   );
 });
+
+test("an irregular cooking week round-trips exactly and scales servings for its recipient", () => {
+  const u = user();
+  u.dietary_preferences = [];
+  u.dietary_restrictions = [];
+  for (const bad of ["clllc", "lclcc", "cc", "clcla", "clclcc", "01cc"]) {
+    assert.throws(() => cards.parse("MC1/W/5/2/35/" + bad + "/d1,n01,d1"), {
+      status: 400,
+    });
+  }
+  const request = {
+    ...data,
+    code: "MC1/W/5/2/35/cclcl/d1,n01,d1",
+    servings: 3,
+    operation_id: randomUUID(),
+  };
+  const result = cards.preview(request, u, all);
+  assert.equal(result.allowed, true);
+  cards.save({ ...request, preview_id: result.preview_id }, u, all);
+  const p = u.meal_plans[0];
+  assert.deepEqual(
+    p.entries.map((e) => e.servings),
+    [3, 6, 3, 6, 3],
+  );
+  assert.deepEqual(p.recipe_ids, ["d1", "n01", "n01", "d1", "d1"]);
+  assert.equal(result.total_cents, shop(p, u, all).estimate.cents);
+});

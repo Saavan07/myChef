@@ -159,7 +159,10 @@ struct TodayScreen: View {
         VStack(alignment: .leading, spacing: 5) { metadata(r, e) }
       }.font(.caption.weight(.semibold))
       if let e, let plan {
-        if !r.dinner && !done {
+        if let warning = plan.leftoverWarnings?[e.id] {
+          Text(warning).font(.footnote.weight(.medium))
+          Button("Cook fresh") { store.show(.swap(e)) }.buttonStyle(.chef(.gold))
+        } else if (!r.dinner || r.fitsPlan == false) && !done {
           Text("This dinner conflicts with your saved settings.").font(.footnote.weight(.medium))
           Button("Review plan") { store.go(.planner) }.buttonStyle(.chef(.gold))
         } else if !plan.sourceReady(e) {
