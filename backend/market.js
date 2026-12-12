@@ -1,0 +1,306 @@
+const d = require("./meal-domain");
+const foods = require("./foods.json");
+
+const cuisines = {
+  Italian: ["r1", "d5", "n04", "n11", "n15"],
+  "East Asian": ["r4", "d8", "n06", "n12"],
+  Mexican: ["r5", "d1", "d6", "n03", "n07", "n09", "n13"],
+  "South Asian": ["n02", "n05"],
+  Mediterranean: ["r9", "d2", "d3", "d4", "n08", "n10", "n01"],
+};
+function cuisine(id) {
+  return (
+    Object.keys(cuisines).find((c) => cuisines[c].includes(id)) || "Everyday"
+  );
+}
+function convert(item, to) {
+  const from = d.units[d.normalizeUnit(item.unit)];
+  const into = d.units[d.normalizeUnit(to)];
+  if (!Array.isArray(from) || !Array.isArray(into) || from[0] !== into[0])
+    return null;
+  return (item.quantity * from[1]) / into[1];
+}
+function food(name) {
+  return Object.hasOwn(foods, name) ? foods[name] : null;
+}
+function nutrition(recipe) {
+  const result = { kcal: 0, protein: 0, fat: 0, carbs: 0 };
+  for (const ingredient of recipe.ingredients) {
+    const f = food(ingredient.name);
+    const amount = f && convert(ingredient, f.unit);
+    if (amount == null) return null;
+    for (const field in result)
+      result[field] +=
+        (f.per100g[field] * f.grams * amount) / (100 * recipe.base_servings);
+  }
+  for (const field in result) result[field] = Math.round(result[field]);
+  return result;
+}
+function observation(payload) {
+  const item = d.ingredient(payload);
+  const store = d.text(payload.store, "Store", 50);
+  if (!["available", "unavailable"].includes(payload.stock))
+    throw new d.InputError("Choose a stock status.");
+  const cents =
+    payload.cents == null
+      ? null
+      : d.number(payload.cents, "Package price in cents", 1, 1000000, true);
+  if (cents == null && payload.stock === "available")
+    throw new d.InputError("Enter the package price for an available item.");
+  return {
+    ...item,
+    store,
+    cents,
+    stock: payload.stock,
+    recorded_at: new Date().toISOString(),
+  };
+}
+function price(item, prices = [], store = null) {
+  const f = food(item.name);
+  const obs =
+    store &&
+    prices.find(
+      (p) => p.store === store && d.ingredientKey(p) === d.ingredientKey(item),
+    );
+  const source = obs || f;
+  const amount = source && convert(item, source.unit);
+  const cents =
+    amount == null || source.cents == null || source.stock === "unavailable"
+      ? null
+      : Math.round((amount * source.cents) / (source.quantity || 1));
+  return {
+    ...item,
+    aisle: f?.aisle || "Other",
+    cents,
+    source: obs ? "recorded" : cents == null ? "unknown" : "example",
+    unavailable: obs?.stock === "unavailable",
+    packages:
+      obs && cents != null ? Math.ceil(amount / obs.quantity - 1e-8) : null,
+    pack_cents: obs?.cents ?? null,
+  };
+}
+function quote(items, prices, store = null) {
+  const rows = items.map((i) => price(i, prices, store));
+  return {
+    store,
+    items: rows,
+    cents: rows.reduce((s, i) => s + (i.cents ?? 0), 0),
+    unpriced: rows.filter((i) => i.cents == null).length,
+    unavailable: rows.filter((i) => i.unavailable).length,
+    examples: rows.filter((i) => i.source === "example").length,
+    recorded: rows.filter((i) => i.source === "recorded" && i.cents != null)
+      .length,
+    package_total: rows.every((i) => i.packages != null)
+      ? rows.reduce((s, i) => s + i.packages * i.pack_cents, 0)
+      : null,
+  };
+}
+function evaluate(
+  recipe,
+  user,
+  servings = 1,
+  pantry = user.pantry,
+  store = null,
+) {
+  const needed = [],
+    covered = [];
+  const stock = structuredClone(pantry || []);
+  let fraction = 0;
+  for (const i of recipe.ingredients) {
+    const required = (i.quantity * servings) / recipe.base_servings;
+    let remaining = required;
+    for (const p of stock) {
+      if (!p.quantity || d.ingredientKey(p) !== d.ingredientKey(i)) continue;
+      const take = Math.min(remaining, convert(p, i.unit));
+      p.quantity = Math.max(
+        0,
+        d.round(p.quantity - convert({ ...i, quantity: take }, p.unit)),
+      );
+      remaining = Math.max(0, d.round(remaining - take));
+    }
+    if (remaining > 0.000001) needed.push({ ...i, quantity: remaining });
+    else covered.push(i.name);
+    fraction += 1 - remaining / required;
+  }
+  const cost = quote(needed, user.kitchen?.prices || [], store);
+  const total = quote(
+    recipe.ingredients.map((i) => ({
+      ...i,
+      quantity: i.quantity / recipe.base_servings,
+    })),
+    user.kitchen?.prices || [],
+    store,
+  );
+  return {
+    stock,
+    pantry_percent: Math.round((100 * fraction) / recipe.ingredients.length),
+    covered,
+    missing: needed.map((i) => i.name),
+    cost_cents: total.unpriced ? null : total.cents,
+    missing_cents: cost.unpriced ? null : cost.cents,
+    unavailable: cost.unavailable,
+    examples: cost.examples,
+  };
+}
+function ranked(recipes, user, options = {}) {
+  const {
+    servings = 1,
+    stock = user.pantry,
+    used = [],
+    store = null,
+    budget = null,
+    slots = 1,
+    cuisines = [],
+    goal = "balanced",
+    recent = [],
+  } = options;
+  return recipes
+    .map((recipe) => {
+      const facts = evaluate(recipe, user, servings, stock, store);
+      const favorite = user.favorites.includes(recipe.id);
+      const flavor = cuisines.includes(recipe.cuisine);
+      const repeats = used.filter((id) => id === recipe.id).length;
+      const familiar = recent.slice(0, 5).includes(recipe.id);
+      const money = facts.missing_cents ?? 30000;
+      const protein = recipe.nutrition?.protein || 0;
+      const rank =
+        (favorite ? 23 : 0) +
+        (flavor ? 29 : 0) +
+        facts.pantry_percent * (goal === "pantry" ? 1.6 : 0.54) +
+        (goal === "protein" ? Math.min(50, protein) : 0) -
+        repeats * 200 -
+        (familiar ? 18 : 0) -
+        (goal === "quick" ? recipe.prep_time_minutes * 3 : 0) -
+        (goal === "budget" ? money / 10 : 0) -
+        (budget != null ? Math.max(0, money - budget / slots) / 3 : 0) +
+        (recipe.id === "n01" ? 1 : 0);
+      const reasons = [];
+      if (facts.covered.length)
+        reasons.push("Uses your " + facts.covered.slice(0, 2).join(" and "));
+      if (favorite) reasons.push("Saved favorite");
+      if (flavor) reasons.push(recipe.cuisine + " pick");
+      if (goal === "protein" && protein)
+        reasons.push("About " + protein + " g protein per serving");
+      if (goal === "quick" || recipe.prep_time_minutes <= 20)
+        reasons.push(recipe.prep_time_minutes + " minutes");
+      if (goal === "budget" || budget != null)
+        reasons.push("Prioritizes lower grocery cost");
+      if (!reasons.length) reasons.push(recipe.cuisine + " dinner");
+      return { recipe, facts, rank, reasons };
+    })
+    .filter((x) => !x.facts.unavailable)
+    .sort((a, b) => b.rank - a.rank || a.recipe.id.localeCompare(b.recipe.id));
+}
+
+const goals = ["balanced", "quick", "budget", "pantry", "protein"];
+function generate(payload, user, all, history = []) {
+  const candidates = d
+    .matchingRecipes(all, user, payload.max_minutes)
+    .filter((r) => !r.custom);
+  const plan = d.generatePlan(
+    payload,
+    user,
+    candidates.length ? all.filter((r) => !r.custom) : all,
+  );
+  if (
+    payload.recipe_ids !== undefined &&
+    (!Array.isArray(payload.recipe_ids) ||
+      payload.recipe_ids.length !==
+        plan.entries.filter((e) => e.kind === "cook").length ||
+      payload.recipe_ids.some((x) => typeof x !== "string" || !x))
+  )
+    throw new d.InputError("Provide one recipe for each cooking day.");
+  const goal = payload.goal ?? "balanced";
+  const flavors = payload.cuisines ?? [];
+  if (
+    !goals.includes(goal) ||
+    !Array.isArray(flavors) ||
+    flavors.length > 6 ||
+    flavors.some((x) => !Object.hasOwn(cuisines, x) && x !== "Everyday")
+  )
+    throw new d.InputError("Choose a planning preference and cuisines.");
+  const store = payload.store || null;
+  if (store && !user.kitchen.prices.some((p) => p.store === store))
+    throw new d.InputError("Choose a store from your price book.");
+  const budget =
+    payload.budget_cents == null
+      ? null
+      : d.number(payload.budget_cents, "Grocery target", 1, 1000000, true);
+  const pinned = payload.recipe_id ?? null;
+  if (
+    pinned &&
+    !all.find((r) => r.id === pinned && d.eligible(r, user, plan.max_minutes))
+  )
+    throw new d.InputError(
+      "This meal doesn't fit your current diet or time limit.",
+      422,
+    );
+  const used = [];
+  let stock = user.pantry,
+    remaining = budget;
+  const cook = plan.entries.filter((e) => e.kind === "cook");
+  for (const [index, entry] of cook.entries()) {
+    const proposed = payload.recipe_ids?.[index] || (!index && pinned);
+    const available = proposed
+      ? all.filter(
+          (r) => r.id === proposed && d.eligible(r, user, plan.max_minutes),
+        )
+      : candidates;
+    const choice = ranked(available, user, {
+      servings: entry.servings,
+      stock,
+      used,
+      store,
+      budget: remaining,
+      slots: cook.length - index,
+      cuisines: flavors,
+      goal,
+      recent: history.filter((h) => h.kind === "cook").map((h) => h.recipe_id),
+    })[0];
+    if (!choice)
+      throw new d.InputError(
+        "No matching dinner is available with these dietary, time and store settings. Try a different store or more time.",
+        422,
+      );
+    entry.recipe_id = choice.recipe.id;
+    used.push(entry.recipe_id);
+    stock = choice.facts.stock;
+    if (remaining != null) remaining -= choice.facts.missing_cents || 0;
+  }
+  Object.assign(plan, { goal, cuisines: flavors, store, budget_cents: budget });
+  return d.syncPlan(plan);
+}
+function details(recipe) {
+  return {
+    ...recipe,
+    image: recipe.image || recipe.id,
+    cuisine: recipe.cuisine || cuisine(recipe.id),
+    nutrition: nutrition(recipe),
+  };
+}
+function explain(recipe, user, servings = 1, store = null) {
+  const { stock, ...facts } = evaluate(
+    recipe,
+    user,
+    servings,
+    user.pantry,
+    store,
+  );
+  return { ...recipe, ...facts, eligible: d.eligible(recipe, user) };
+}
+module.exports = {
+  food,
+  convert,
+  nutrition,
+  observation,
+  price,
+  quote,
+  evaluate,
+  ranked,
+  generate,
+  details,
+  explain,
+  goals,
+  cuisines,
+  cuisine,
+};

@@ -18,6 +18,13 @@ const allergens = {
   tortilla: ["wheat"],
   hummus: ["sesame"],
   yogurt: ["milk"],
+  cream: ["milk"],
+  mozzarella: ["milk"],
+  feta: ["milk"],
+  "sesame seeds": ["sesame"],
+  salmon: ["fish"],
+  shrimp: ["shellfish"],
+  "peanut butter": ["peanut"],
 };
 const ingredient = (name, quantity, unit = "count") => ({
   name: normalizeName(name),
@@ -496,4 +503,7 @@ const seedRecipes = [
     ["vegetarian"],
   ),
 ];
-module.exports = { seedRecipes };
+seedRecipes.push(
+  ...require("./dinners")({ ingredient, recipe, step, riceStep }),
+);
+module.exports = { seedRecipes, ingredient, step, recipe, riceStep };

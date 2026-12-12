@@ -74,14 +74,14 @@ async function authenticate(req, res, next) {
   if (!token)
     return res.status(401).json({ detail: "Please sign in to continue." });
   const [rows] = await getPool().execute(
-    "SELECT users.id, users.username FROM sessions JOIN users ON users.id = sessions.user_id WHERE token_hash = ? AND expires_at > NOW()",
+    "SELECT users.id, users.username, (g.user_id IS NOT NULL) AS guest FROM sessions JOIN users ON users.id = sessions.user_id LEFT JOIN guest_kitchens g ON g.user_id=users.id WHERE token_hash = ? AND sessions.expires_at > NOW() AND (g.expires_at IS NULL OR g.expires_at>NOW())",
     [digest(token)],
   );
   if (!rows.length)
     return res
       .status(401)
       .json({ detail: "Your session has expired. Please sign in again." });
-  req.account = rows[0];
+  req.account = { ...rows[0], guest: Boolean(rows[0].guest) };
   res.set("Cache-Control", "no-store");
   next();
 }
@@ -94,24 +94,35 @@ function owner(req, res, next) {
   next();
 }
 
-// A bounded, single-process throttle for this local milestone. Shared hosting needs a shared limiter.
-const attempts = new Map();
-function limitAuthentication(req, res, next) {
-  const now = Date.now();
-  for (const [key, value] of attempts)
-    if (value.until <= now) attempts.delete(key);
-  const key = req.ip;
-  const entry = attempts.get(key) || { count: 0, until: now + 15 * 60 * 1000 };
-  if (++entry.count > 30 || attempts.size > 10000)
-    return res
-      .status(429)
-      .json({
-        detail: "Too many sign-in attempts. Please try again in 15 minutes.",
-      });
-  attempts.set(key, entry);
-  next();
+// MySQL arbitrates concurrent attempts across app instances. Store only a digest of the network address.
+function throttle(scope, maximum, minutes, key = (req) => req.ip) {
+  return async (req, res, next) => {
+    const db = getPool();
+    const bucket = digest(scope + "|" + key(req));
+    await db.execute(
+      "INSERT INTO request_limits(bucket,attempts,expires_at) VALUES (?,1,DATE_ADD(NOW(),INTERVAL ? MINUTE)) ON DUPLICATE KEY UPDATE attempts=IF(expires_at<=NOW(),1,attempts+1), expires_at=IF(expires_at<=NOW(),VALUES(expires_at),expires_at)",
+      [bucket, minutes],
+    );
+    const [[row]] = await db.execute(
+      "SELECT attempts,GREATEST(1,TIMESTAMPDIFF(SECOND,NOW(),expires_at)) AS wait_seconds FROM request_limits WHERE bucket=?",
+      [bucket],
+    );
+    if (row?.attempts > maximum) {
+      res.set("Retry-After", String(row.wait_seconds));
+      return res
+        .status(429)
+        .json({
+          detail: "Too many requests. Please try again in a few minutes.",
+        });
+    }
+    if (Math.random() < 0.02)
+      await db.query(
+        "DELETE FROM request_limits WHERE expires_at <= NOW() LIMIT 200",
+      );
+    next();
+  };
 }
-
+const limitAuthentication = throttle("accounts", 45, 15);
 module.exports = {
   hashPassword,
   verifyPassword,
@@ -120,4 +131,5 @@ module.exports = {
   createSession,
   revokeSession,
   limitAuthentication,
+  throttle,
 };

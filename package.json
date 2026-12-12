@@ -3,19 +3,31 @@
     "start": "node backend/server.js",
     "dev": "node --watch backend/server.js",
     "test": "node --test tests/*.test.js",
-    "test:integration": "node scripts/smoke-local.mjs && node scripts/kitchen-cycle-local.mjs && node scripts/assistant-check.mjs",
+    "test:integration": "node scripts/smoke-local.mjs && node scripts/kitchen-cycle-local.mjs && node scripts/assistant-check.mjs && node scripts/kitchen-plus.mjs",
     "test:browser": "node scripts/browser-check.mjs && node scripts/assistant-browser.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/fraunces": "^5.3.1",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
-    "mysql2": "^3.22.3"
+    "lucide-react": "^0.548.0",
+    "mysql2": "^3.22.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6"
   },
   "engines": {
     "node": ">=22"
   },
   "devDependencies": {
-    "playwright": "^1.64.1"
+    "@axe-core/playwright": "^4.14.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.64.1",
+    "prettier": "^3.7.4",
+    "typescript": "^5.9.3"
   }
 }

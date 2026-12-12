@@ -24,6 +24,20 @@ app.use((req, res, next) => {
   res.set("X-Content-Type-Options", "nosniff");
   res.set("Referrer-Policy", "same-origin");
   res.set("X-Frame-Options", "DENY");
+  res.set(
+    "Content-Security-Policy",
+    "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+  );
+  res.set(
+    "Permissions-Policy",
+    "camera=(), microphone=(self), geolocation=(self)",
+  );
+  if (
+    req.path === "/session" ||
+    req.path.startsWith("/users/") ||
+    !["GET", "HEAD", "OPTIONS"].includes(req.method)
+  )
+    res.set("Cache-Control", "no-store");
   if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) {
     const origin = req.get("origin");
     const sameOrigin = `${req.protocol}://${req.get("host")}`;
@@ -31,12 +45,10 @@ app.use((req, res, next) => {
       req.get("X-MyChef-Request") !== "1" ||
       (origin && origin !== sameOrigin && !origins.includes(origin))
     )
-      return res
-        .status(403)
-        .json({
-          detail:
-            "Request origin could not be verified. Reload myChef and try again.",
-        });
+      return res.status(403).json({
+        detail:
+          "Request origin could not be verified. Reload myChef and try again.",
+      });
   }
   next();
 });
@@ -380,65 +392,68 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true });
 });
 
-app.post("/stores/nearby", authenticate, async (req, res) => {
-  try {
-    let latitude = Number(req.body?.latitude);
-    let longitude = Number(req.body?.longitude);
-    let resolvedLocation = "";
+app.post(
+  "/stores/nearby",
+  authenticate,
+  require("./account-routes").member,
+  async (req, res) => {
+    try {
+      let latitude = Number(req.body?.latitude);
+      let longitude = Number(req.body?.longitude);
+      let resolvedLocation = "";
 
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-      const locationQuery = String(req.body?.location_query || "").trim();
-      if (!locationQuery) {
-        res
-          .status(400)
-          .json({
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+        const locationQuery = String(req.body?.location_query || "").trim();
+        if (!locationQuery) {
+          res.status(400).json({
             detail: "latitude and longitude or location_query is required",
           });
-        return;
+          return;
+        }
+
+        const resolved = await resolveLocationQuery(locationQuery);
+        latitude = resolved.latitude;
+        longitude = resolved.longitude;
+        resolvedLocation = resolved.resolved_location;
       }
 
-      const resolved = await resolveLocationQuery(locationQuery);
-      latitude = resolved.latitude;
-      longitude = resolved.longitude;
-      resolvedLocation = resolved.resolved_location;
-    }
+      const places = await findNearbyStores(latitude, longitude);
+      const stores = [];
 
-    const places = await findNearbyStores(latitude, longitude);
-    const stores = [];
+      for (const place of places) {
+        const store = await upsertStore({
+          store_id: place.id,
+          name: sanitizeStoreName(place.displayName?.text),
+          latitude: place.location?.latitude ?? latitude,
+          longitude: place.location?.longitude ?? longitude,
+        });
 
-    for (const place of places) {
-      const store = await upsertStore({
-        store_id: place.id,
-        name: sanitizeStoreName(place.displayName?.text),
-        latitude: place.location?.latitude ?? latitude,
-        longitude: place.location?.longitude ?? longitude,
+        stores.push(buildStoreResponse(store, { latitude, longitude }));
+      }
+
+      stores.sort(
+        (left, right) =>
+          (left.distance_miles ?? Number.POSITIVE_INFINITY) -
+          (right.distance_miles ?? Number.POSITIVE_INFINITY),
+      );
+      res.json({
+        stores,
+        resolved_location:
+          resolvedLocation || `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`,
       });
-
-      stores.push(buildStoreResponse(store, { latitude, longitude }));
+    } catch (error) {
+      console.error("[nearby stores]", error.externalDetail || error.message);
+      res.status(error.statusCode || 500).json({
+        detail:
+          error.statusCode === 500 && /Google Maps API key/i.test(error.message)
+            ? "Google Maps API key is missing in backend/.env"
+            : "Unable to find nearby stores",
+      });
     }
+  },
+);
 
-    stores.sort(
-      (left, right) =>
-        (left.distance_miles ?? Number.POSITIVE_INFINITY) -
-        (right.distance_miles ?? Number.POSITIVE_INFINITY),
-    );
-    res.json({
-      stores,
-      resolved_location:
-        resolvedLocation || `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`,
-    });
-  } catch (error) {
-    console.error("[nearby stores]", error.externalDetail || error.message);
-    res.status(error.statusCode || 500).json({
-      detail:
-        error.statusCode === 500 && /Google Maps API key/i.test(error.message)
-          ? "Google Maps API key is missing in backend/.env"
-          : "Unable to find nearby stores",
-    });
-  }
-});
-
-app.get("/stores/:storeId/reviews", async (req, res) => {
+app.get("/stores/:storeId/reviews", authenticate, async (req, res) => {
   try {
     const store = await getStoreById(req.params.storeId);
     if (!store) {
@@ -457,101 +472,104 @@ app.get("/stores/:storeId/reviews", async (req, res) => {
   }
 });
 
-app.post("/stores/:storeId/reviews", authenticate, async (req, res) => {
-  try {
-    const userId = req.account.id;
-    if (req.body?.user_id && req.body.user_id !== userId)
-      return res
-        .status(403)
-        .json({ detail: "You can only post your own reviews." });
-    const rating = Number(req.body?.rating);
-    const comment = String(req.body?.comment || "").trim();
-    const fallbackName = String(req.body?.store_name || "").trim();
-    const fallbackLatitude = Number(req.body?.latitude);
-    const fallbackLongitude = Number(req.body?.longitude);
+app.post(
+  "/stores/:storeId/reviews",
+  authenticate,
+  require("./account-routes").member,
+  async (req, res) => {
+    try {
+      const userId = req.account.id;
+      if (req.body?.user_id && req.body.user_id !== userId)
+        return res
+          .status(403)
+          .json({ detail: "You can only post your own reviews." });
+      const rating = Number(req.body?.rating);
+      const comment = String(req.body?.comment || "").trim();
+      const fallbackName = String(req.body?.store_name || "").trim();
+      const fallbackLatitude = Number(req.body?.latitude);
+      const fallbackLongitude = Number(req.body?.longitude);
 
-    if (
-      !requireFields(res, [
-        { name: "user_id", value: userId },
-        { name: "comment", value: comment },
-      ])
-    ) {
-      return;
-    }
-
-    if (
-      comment.length > 2000 ||
-      !Number.isInteger(rating) ||
-      rating < 1 ||
-      rating > 5
-    ) {
-      res
-        .status(400)
-        .json({ detail: "rating must be an integer between 1 and 5" });
-      return;
-    }
-
-    const user = req.account;
-    if (!user) {
-      res.status(404).json({ detail: "user not found" });
-      return;
-    }
-
-    let store = await getStoreById(req.params.storeId);
-    if (!store) {
       if (
-        !fallbackName ||
-        !Number.isFinite(fallbackLatitude) ||
-        !Number.isFinite(fallbackLongitude)
+        !requireFields(res, [
+          { name: "user_id", value: userId },
+          { name: "comment", value: comment },
+        ])
       ) {
-        res
-          .status(400)
-          .json({
-            detail: "store metadata is required before adding the first review",
-          });
         return;
       }
 
-      store = await upsertStore({
-        store_id: req.params.storeId,
-        name: fallbackName,
-        latitude: fallbackLatitude,
-        longitude: fallbackLongitude,
-      });
-    }
+      if (
+        comment.length > 2000 ||
+        !Number.isInteger(rating) ||
+        rating < 1 ||
+        rating > 5
+      ) {
+        res
+          .status(400)
+          .json({ detail: "rating must be an integer between 1 and 5" });
+        return;
+      }
 
-    const existingReview = await getReviewByUserAndStore(
-      user.id,
-      store.store_id,
-    );
-    if (existingReview) {
-      await updateReview({
-        review_id: existingReview.review_id,
-        rating,
-        comment,
-      });
-    } else {
-      await addReview({
-        review_id: createId(),
-        user_id: user.id,
-        facility_id: store.store_id,
-        rating,
-        comment,
-      });
-    }
+      const user = req.account;
+      if (!user) {
+        res.status(404).json({ detail: "user not found" });
+        return;
+      }
 
-    const updatedStore = await getStoreById(store.store_id);
-    const reviews = await getReviewsByStoreId(store.store_id);
-    res.status(existingReview ? 200 : 201).json({
-      message: existingReview ? "review updated" : "review added",
-      store: buildStoreResponse(updatedStore),
-      reviews,
-    });
-  } catch (error) {
-    console.error("[add store review]", error.message);
-    res.status(500).json({ detail: "Unable to save store review" });
-  }
-});
+      let store = await getStoreById(req.params.storeId);
+      if (!store) {
+        if (
+          !fallbackName ||
+          !Number.isFinite(fallbackLatitude) ||
+          !Number.isFinite(fallbackLongitude)
+        ) {
+          res.status(400).json({
+            detail: "store metadata is required before adding the first review",
+          });
+          return;
+        }
+
+        store = await upsertStore({
+          store_id: req.params.storeId,
+          name: fallbackName,
+          latitude: fallbackLatitude,
+          longitude: fallbackLongitude,
+        });
+      }
+
+      const existingReview = await getReviewByUserAndStore(
+        user.id,
+        store.store_id,
+      );
+      if (existingReview) {
+        await updateReview({
+          review_id: existingReview.review_id,
+          rating,
+          comment,
+        });
+      } else {
+        await addReview({
+          review_id: createId(),
+          user_id: user.id,
+          facility_id: store.store_id,
+          rating,
+          comment,
+        });
+      }
+
+      const updatedStore = await getStoreById(store.store_id);
+      const reviews = await getReviewsByStoreId(store.store_id);
+      res.status(existingReview ? 200 : 201).json({
+        message: existingReview ? "review updated" : "review added",
+        store: buildStoreResponse(updatedStore),
+        reviews,
+      });
+    } catch (error) {
+      console.error("[add store review]", error.message);
+      res.status(500).json({ detail: "Unable to save store review" });
+    }
+  },
+);
 
 app.delete(
   "/stores/:storeId/reviews/:userId",
@@ -604,14 +622,12 @@ app.use(express.static(path.join(__dirname, "../frontend/public")));
 app.use((error, _req, res, _next) => {
   const status = error.status || 500;
   if (status >= 500) console.error("[request]", error.message);
-  res
-    .status(status)
-    .json({
-      detail:
-        status >= 500 && error.name !== "InputError"
-          ? "Unable to save or load your data. Please try again."
-          : error.message,
-    });
+  res.status(status).json({
+    detail:
+      status >= 500 && error.name !== "InputError"
+        ? "Unable to save or load your data. Please try again."
+        : error.message,
+  });
 });
 
 async function start() {
@@ -619,6 +635,15 @@ async function start() {
   await migrate();
   await ensureStoresTable();
   await ensureReviewsTable();
+  const { cleanGuests } = require("./account-routes");
+  await cleanGuests();
+  setInterval(
+    () =>
+      cleanGuests().catch(() =>
+        console.error("Temporary kitchen cleanup failed."),
+      ),
+    60 * 60 * 1000,
+  ).unref();
   app.listen(port, host, () => {
     console.log(`MyChef API available at http://${host}:${port}`);
   });

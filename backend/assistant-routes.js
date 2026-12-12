@@ -9,8 +9,8 @@ function installAssistantRoutes(
 ) {
   const limits = new Map();
   const inflight = new Set();
-  app.get("/users/:userId/assistant", (_req, res) =>
-    res.json({ available: connection.configured() }),
+  app.get("/users/:userId/assistant", (req, res) =>
+    res.json({ available: !req.account.guest && connection.configured() }),
   );
   app.post("/users/:userId/meal-plans/:planId/assistant", async (req, res) => {
     const input = a.request(req.body);
@@ -20,7 +20,7 @@ function installAssistantRoutes(
     const previous = a.replay(plan, input);
     if (previous) return res.json(previous);
     d.checkVersion(plan, input.version);
-    if (!connection.configured())
+    if (req.account.guest || !connection.configured())
       throw new d.InputError(
         "The meal assistant is not connected yet. You can still use the dinner swap controls.",
         503,
@@ -43,17 +43,18 @@ function installAssistantRoutes(
     limits.set(id, limit);
     inflight.add(id);
     try {
-      const all = await recipes();
+      const all = await recipes(undefined, user);
       const revision = a.revision(user, plan, all);
       const intent = await connection.interpret(
         a.context(user, plan, all, input.local_date),
         input.messages,
+        await require("./usage").reserve(id),
       );
       const result = await mutate(id, ["meal_plans"], async (latest, db) =>
         a.apply(
           latest,
           d.planFrom(latest, plan.id),
-          await recipes(db),
+          await recipes(db, latest),
           input,
           intent,
           revision,

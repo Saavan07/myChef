@@ -58,6 +58,17 @@ const nameAliases = {
   "red lentil": "red lentils",
   chickpea: "chickpeas",
   "black bean": "black beans",
+  "white bean": "white beans",
+  "pinto bean": "pinto beans",
+  "kidney bean": "kidney beans",
+  "sweet potatoes": "sweet potato",
+  onions: "onion",
+  cucumbers: "cucumber",
+  avocados: "avocado",
+  mushroom: "mushrooms",
+  "corn tortillas": "corn tortilla",
+  tortillas: "tortilla",
+  "sesame seed": "sesame seeds",
 };
 function normalizeName(value) {
   const text = String(value || "")
@@ -155,6 +166,28 @@ const exclusionGroups = {
   fish: ["fish"],
   sesame: ["sesame"],
 };
+// Ingredient families cover composite names that a simple equality check misses.
+const families = {
+  tomato: ["tomato sauce", "salsa"],
+  rice: ["rice noodles"],
+  turkey: ["ground turkey"],
+  lettuce: ["romaine lettuce"],
+  cheese: ["parmesan", "feta", "mozzarella"],
+  corn: ["corn taco shell", "corn tortilla"],
+  chickpeas: ["hummus"],
+  garlic: ["hummus", "salsa", "caesar dressing"],
+  onion: ["salsa"],
+  tortilla: ["corn tortilla"],
+  chicken: ["chicken breast"],
+  beef: ["ground beef"],
+};
+function ingredientMatches(value, name) {
+  const key = normalizeName(value);
+  return (
+    key === name ||
+    (Object.hasOwn(families, name) && families[name].includes(key))
+  );
+}
 function normalizeRestriction(value) {
   return normalizeName(String(value).replace(/^(no|without)\s+/i, ""));
 }
@@ -183,7 +216,11 @@ function preferences(payload, recipes) {
     ),
   ];
   const unknown = restrictions.filter(
-    (name) => !Object.hasOwn(exclusionGroups, name) && !names.has(name),
+    (name) =>
+      !Object.hasOwn(exclusionGroups, name) &&
+      !Object.hasOwn(families, name) &&
+      !Object.hasOwn(require("./foods.json"), name) &&
+      !names.has(name),
   );
   if (unknown.length)
     throw new InputError(
@@ -212,7 +249,7 @@ function eligible(recipe, user, maxMinutes = 180) {
     const name = normalizeRestriction(value);
     return recipe.ingredients.every(
       (i) =>
-        normalizeName(i.name) !== name &&
+        !ingredientMatches(i.name, name) &&
         !(
           Object.hasOwn(exclusionGroups, name) ? exclusionGroups[name] : []
         ).some((tag) => (i.allergens || []).includes(tag)),
@@ -312,6 +349,8 @@ function generatePlan(payload, user, recipes) {
   for (let index = 0; index < days; index++) {
     const day = new Date(date);
     day.setUTCDate(date.getUTCDate() + index);
+    if (day.getUTCFullYear() > 2099)
+      throw new InputError("The plan must end before 2100.");
     const previous = plan.entries.at(-1);
     const leftover = payload.leftovers && index % 2 === 1;
     plan.entries.push({
@@ -372,6 +411,7 @@ function swapPlan(plan, payload, user, recipes, auto = false) {
       "That dinner does not match your saved dietary settings or cooking time.",
       422,
     );
+  if (entry.recipe_id !== recipe.id) plan.checked = [];
   entry.recipe_id = recipe.id;
   plan.version++;
   return syncPlan(plan);
@@ -443,6 +483,8 @@ module.exports = {
   units,
   diets,
   exclusionGroups,
+  families,
+  ingredientMatches,
   text,
   number,
   ingredient,

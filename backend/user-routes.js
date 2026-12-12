@@ -4,7 +4,11 @@ const auth = require("./auth");
 const d = require("./meal-domain");
 const k = require("./kitchen-domain");
 
+const m = require("./market");
+const studio = require("./recipe-studio");
+const journal = require("./journal");
 const fields = [
+  "kitchen",
   "dietary_preferences",
   "dietary_restrictions",
   "pantry",
@@ -19,6 +23,11 @@ function parse(value) {
 function mapUser(row) {
   const user = { id: row.id, username: row.username };
   for (const field of fields) user[field] = parse(row[field]);
+  user.kitchen = {
+    recipes: [],
+    prices: [],
+    ...(row.kitchen ? parse(row.kitchen) : {}),
+  };
   user.pantry = user.pantry.map((item, index) =>
     typeof item === "string"
       ? { id: `legacy-${index}`, name: item, quantity: null, unit: "count" }
@@ -39,9 +48,9 @@ function mapRecipe(row) {
     base_servings: row.base_servings,
   };
 }
-async function recipes(db = getPool()) {
+async function recipes(db = getPool(), user) {
   const [rows] = await db.query("SELECT * FROM recipes ORDER BY id");
-  return rows.map(mapRecipe);
+  return studio.withKitchen(rows.map(mapRecipe), user);
 }
 async function readUser(id, db = getPool(), lock = false) {
   const [rows] = await db.execute(
@@ -74,18 +83,9 @@ async function mutate(id, changedFields, operation) {
 }
 function installUserRoutes(app, { assistant } = {}) {
   app.post("/register", auth.limitAuthentication, async (req, res) => {
-    const username = d.text(req.body?.username, "Username", 40);
-    if (!/^[A-Za-z0-9_-]{3,40}$/.test(username))
-      throw new d.InputError(
-        "Use 3-40 letters, numbers, underscores, or hyphens for your username.",
-      );
-    const password = req.body?.password;
-    if (
-      typeof password !== "string" ||
-      password.length < 12 ||
-      password.length > 128
-    )
-      throw new d.InputError("Use a password between 12 and 128 characters.");
+    const { username, password } = require("./account-routes").credentials(
+      req.body,
+    );
     const id = randomUUID();
     try {
       await getPool().execute(
@@ -123,7 +123,11 @@ function installUserRoutes(app, { assistant } = {}) {
     res.json({ user_id: user.id, username: user.username });
   });
   app.get("/session", auth.authenticate, (req, res) =>
-    res.json({ user_id: req.account.id, username: req.account.username }),
+    res.json({
+      user_id: req.account.id,
+      username: req.account.username,
+      guest: req.account.guest,
+    }),
   );
   app.post("/logout", async (req, res) => {
     await auth.revokeSession(req, res);
@@ -150,6 +154,8 @@ function installUserRoutes(app, { assistant } = {}) {
       exclusions: [
         ...new Set([
           ...Object.keys(d.exclusionGroups),
+          ...Object.keys(d.families),
+          ...Object.keys(require("./foods.json")),
           ...(await recipes()).flatMap((r) =>
             r.ingredients.map((i) => i.name).filter(Boolean),
           ),
@@ -210,10 +216,18 @@ function installUserRoutes(app, { assistant } = {}) {
   );
   app.get("/users/:userId/favorites", async (req, res) => {
     const user = await readUser(req.account.id);
-    res.json((await recipes()).filter((r) => user.favorites.includes(r.id)));
+    res.json(
+      (await recipes(getPool(), user)).filter((r) =>
+        user.favorites.includes(r.id),
+      ),
+    );
   });
   app.post("/users/:userId/favorites/:recipeId", async (req, res) => {
-    if (!(await recipes()).some((r) => r.id === req.params.recipeId))
+    if (
+      !(await recipes(getPool(), await readUser(req.account.id))).some(
+        (r) => r.id === req.params.recipeId,
+      )
+    )
       throw new d.InputError("Recipe not found.", 404);
     res.json(
       await mutate(req.account.id, ["favorites"], (user) => {
@@ -268,7 +282,12 @@ function installUserRoutes(app, { assistant } = {}) {
             throw new d.InputError(
               "You have reached 100 saved plans. Remove an old plan before creating another.",
             );
-          const plan = d.generatePlan(req.body || {}, user, await recipes(db));
+          const plan = m.generate(
+            req.body || {},
+            user,
+            await recipes(db, user),
+            await journal.history(user, db),
+          );
           user.meal_plans.push(plan);
           user.meal_history = [...user.meal_history, ...plan.recipe_ids].slice(
             -700,
@@ -283,7 +302,12 @@ function installUserRoutes(app, { assistant } = {}) {
   );
   app.delete("/users/:userId/meal-plans/:planId", async (req, res) =>
     res.json(
-      await mutate(req.account.id, ["meal_plans"], (user) => {
+      await mutate(req.account.id, ["meal_plans"], async (user, db) => {
+        const plan = user.meal_plans.find((p) => p.id === req.params.planId);
+        if (!plan) throw new d.InputError("Plan not found.", 404);
+        if (req.body?.version !== undefined)
+          d.checkVersion(plan, req.body.version);
+        await journal.archive(user, plan, db);
         user.meal_plans = user.meal_plans.filter(
           (p) => p.id !== req.params.planId,
         );
@@ -301,7 +325,7 @@ function installUserRoutes(app, { assistant } = {}) {
               d.planFrom(user, req.params.planId),
               req.body || {},
               user,
-              await recipes(db),
+              await recipes(db, user),
               auto,
             ),
           ),
@@ -328,7 +352,7 @@ function installUserRoutes(app, { assistant } = {}) {
           entry.locked = req.body.locked;
         } else if (req.body.action === "replan") {
           const candidates = d.matchingRecipes(
-            await recipes(db),
+            await recipes(db, user),
             user,
             plan.max_minutes,
           );
@@ -353,6 +377,7 @@ function installUserRoutes(app, { assistant } = {}) {
             used.push(entry.recipe_id);
           }
         } else throw new d.InputError("Unknown plan change.");
+        if (req.body.action !== "lock") plan.checked = [];
         plan.version++;
         return d.syncPlan(plan);
       }),
@@ -361,14 +386,16 @@ function installUserRoutes(app, { assistant } = {}) {
   app.get("/users/:userId/meal-plans/:planId/candidates", async (req, res) => {
     const user = await readUser(req.account.id);
     const plan = d.planFrom(user, req.params.planId);
-    res.json(d.matchingRecipes(await recipes(), user, plan.max_minutes));
+    res.json(
+      d.matchingRecipes(await recipes(getPool(), user), user, plan.max_minutes),
+    );
   });
   app.get(
     "/users/:userId/meal-plans/:planId/shopping-list",
     async (req, res) => {
       const user = await readUser(req.account.id);
       const plan = d.planFrom(user, req.params.planId);
-      const all = await recipes();
+      const all = await recipes(getPool(), user);
       d.preferences(user, all);
       const warnings = k
         .remainingEntries(plan)
@@ -400,10 +427,10 @@ function installUserRoutes(app, { assistant } = {}) {
       res.json(
         await mutate(req.account.id, ["meal_plans"], async (user, db) => {
           const plan = d.planFrom(user, req.params.planId);
-          k.ensureRemainingMealsMatch(plan, await recipes(db), user);
+          k.ensureRemainingMealsMatch(plan, await recipes(db, user), user);
           const list = d.shoppingList(
             plan,
-            await recipes(db),
+            await recipes(db, user),
             user.pantry,
             user.shopping_list_items,
           );
@@ -435,7 +462,7 @@ function installUserRoutes(app, { assistant } = {}) {
             user,
             d.planFrom(user, req.params.planId),
             req.body || {},
-            await recipes(db),
+            await recipes(db, user),
           ),
       ),
     ),
@@ -453,7 +480,7 @@ function installUserRoutes(app, { assistant } = {}) {
               d.planFrom(user, req.params.planId),
               req.params.entryId,
               req.body || {},
-              await recipes(db),
+              await recipes(db, user),
             ),
         ),
       ),
@@ -462,13 +489,26 @@ function installUserRoutes(app, { assistant } = {}) {
     "/users/:userId/meal-plans/:planId/cooking/:entryId/finish",
     async (req, res) =>
       res.json(
-        await mutate(req.account.id, ["pantry", "meal_plans"], (user) =>
-          k.undoDinner(
-            user,
-            d.planFrom(user, req.params.planId),
-            req.params.entryId,
-            req.body || {},
-          ),
+        await mutate(
+          req.account.id,
+          ["pantry", "meal_plans"],
+          async (user, db) => {
+            const result = k.undoDinner(
+              user,
+              d.planFrom(user, req.params.planId),
+              req.params.entryId,
+              req.body || {},
+            );
+            await db.execute(
+              "DELETE FROM kitchen_shares WHERE entry_id=? AND owner_id=?",
+              [req.params.entryId, user.id],
+            );
+            await db.execute(
+              "DELETE FROM meal_photos WHERE entry_id=? AND user_id=?",
+              [req.params.entryId, user.id],
+            );
+            return result;
+          },
         ),
       ),
   );
@@ -496,7 +536,9 @@ function installUserRoutes(app, { assistant } = {}) {
     async (req, res) => {
       const user = await readUser(req.account.id);
       const plan = d.planFrom(user, req.params.planId);
-      res.json(cooking(plan, req.params.entryId, await recipes(), user));
+      res.json(
+        cooking(plan, req.params.entryId, await recipes(getPool(), user), user),
+      );
     },
   );
   app.patch(
@@ -509,7 +551,7 @@ function installUserRoutes(app, { assistant } = {}) {
           const result = cooking(
             plan,
             req.params.entryId,
-            await recipes(db),
+            await recipes(db, user),
             user,
           );
           if (result.completion)
@@ -543,6 +585,10 @@ function installUserRoutes(app, { assistant } = {}) {
         }),
       ),
   );
+  const services = { readUser, recipes, mutate, cooking, assistant };
+  require("./kitchen-routes").install(app, services);
+  require("./circle-routes").install(app, services);
+  require("./account-routes").install(app, services);
   require("./assistant-routes").installAssistantRoutes(
     app,
     { readUser, recipes, mutate },
@@ -583,7 +629,7 @@ function cooking(plan, entryId, all, user) {
             {
               instruction:
                 "Reheat your reserved portion until it reaches 165 F (74 C).",
-              tip: "Only use leftovers that were promptly refrigerated. Use a food thermometer.",
+              tip: "Use a food thermometer. Only use leftovers chilled within 2 hours (1 hour above 90 F) and refrigerated for at most 4 days. Discard if unsure.",
             },
           ],
         }

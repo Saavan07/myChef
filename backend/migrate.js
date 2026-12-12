@@ -26,6 +26,12 @@ async function migrate() {
     await db.query(
       `CREATE TABLE IF NOT EXISTS sessions (token_hash CHAR(64) PRIMARY KEY, user_id CHAR(36) COLLATE utf8mb4_unicode_ci NOT NULL, expires_at DATETIME(3) NOT NULL, INDEX (expires_at), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
     );
+    const extension = await fs.readFile(
+      path.join(__dirname, "extension-schema.sql"),
+      "utf8",
+    );
+    for (const statement of extension.split(";").filter((s) => s.trim()))
+      await db.query(statement);
     const [columns] = await db.query(
       "SHOW COLUMNS FROM recipes LIKE 'base_servings'",
     );
@@ -62,6 +68,34 @@ async function migrate() {
       }
       await db.execute(
         "INSERT INTO schema_migrations (version) VALUES ('20261024-cooking-week')",
+      );
+      await db.commit();
+    }
+    const [extras] = await db.query("SHOW COLUMNS FROM users LIKE 'kitchen'");
+    if (!extras.length)
+      await db.query("ALTER TABLE users ADD COLUMN kitchen JSON NULL");
+    const [expanded] = await db.query(
+      "SELECT version FROM schema_migrations WHERE version = '20261212-dinners'",
+    );
+    if (!expanded.length) {
+      await db.beginTransaction();
+      for (const r of seedRecipes.filter((r) => r.id.startsWith("n"))) {
+        await db.execute(
+          "INSERT IGNORE INTO recipes (id, name, ingredients, steps, dietary_tags, meal_type, prep_time_minutes, base_servings) VALUES (?,?,?,?,?,?,?,?)",
+          [
+            r.id,
+            r.name,
+            JSON.stringify(r.ingredients),
+            JSON.stringify(r.steps),
+            JSON.stringify(r.dietary_tags),
+            r.meal_type,
+            r.prep_time_minutes,
+            r.base_servings,
+          ],
+        );
+      }
+      await db.query(
+        "INSERT INTO schema_migrations (version) VALUES ('20261212-dinners')",
       );
       await db.commit();
     }
