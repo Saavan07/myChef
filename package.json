@@ -6,6 +6,9 @@
     "test:integration": "node scripts/smoke-local.mjs && node scripts/kitchen-cycle-local.mjs && node scripts/assistant-check.mjs && node scripts/kitchen-plus.mjs",
     "test:browser": "node scripts/browser-check.mjs && node scripts/assistant-browser.mjs && node scripts/sharing-browser.mjs && node scripts/accessibility-browser.mjs",
     "build": "node scripts/build.mjs",
+    "demo": "node scripts/demo.mjs",
+    "demo:pack": "node scripts/demo.mjs --pack",
+    "test:demo": "npm run demo && node scripts/demo-check.mjs",
     "prestart": "npm run build",
     "predev": "npm run build",
     "typecheck": "tsc --noEmit",
@@ -32,9 +35,11 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "@noble/hashes": "^2.5.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
     "playwright": "^1.64.1",
     "prettier": "^3.7.4",
     "typescript": "^5.9.3"

@@ -1,8 +1,19 @@
 declare global {
   interface Window {
     __APP_CONFIG__?: { backendUrl?: string; disableOffline?: boolean };
+    __CHEF_DEMO__?: {
+      assets: Record<string, string>;
+      request: (
+        path: string,
+        method: string,
+        body: unknown,
+      ) => { error?: string; status?: number; value?: unknown };
+    };
   }
 }
+export const demo = window.__CHEF_DEMO__;
+export const asset = (path: string) => demo?.assets[path] ?? path;
+export const food = (image: string) => asset("/food/" + image + ".webp");
 export const base = (
   window.__APP_CONFIG__?.backendUrl || location.origin
 ).replace(/\/$/, "");
@@ -19,6 +30,11 @@ export async function api<T = unknown>(
   method = "GET",
   body?: unknown,
 ): Promise<T> {
+  if (demo) {
+    const result = demo.request(path, method, body);
+    if (result.error) throw new ApiError(result.error, result.status ?? 400);
+    return result.value as T;
+  }
   const binary = body instanceof Blob;
   const headers: Record<string, string> = { "X-MyChef-Request": "1" };
   if (body !== undefined)

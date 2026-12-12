@@ -3,7 +3,7 @@ const { getPool } = require("./db");
 const d = require("./meal-domain");
 const auth = require("./auth");
 const journal = require("./journal");
-const { generate } = require("./market");
+const { sample } = require("./sample");
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 function password(value) {
   if (typeof value !== "string" || value.length < 12 || value.length > 128)
@@ -55,35 +55,7 @@ function install(app, { readUser, recipes, mutate }) {
     await cleanGuests();
     const id = randomUUID(),
       username = "guest-" + id.slice(0, 24);
-    const pantry = [];
-    for (const [name, quantity, unit] of [
-      ["rice", 1, "cup"],
-      ["olive oil", 3, "tbsp"],
-      ["salt", 2, "tsp"],
-      ["garlic", 4, "clove"],
-      ["spinach", 2, "cup"],
-    ])
-      d.addPantry(pantry, { name, quantity, unit });
-    const user = {
-      pantry,
-      meal_plans: [],
-      favorites: ["n02", "d6", "n11"],
-      dietary_preferences: [],
-      dietary_restrictions: [],
-      kitchen: { prices: [] },
-    };
-    const plan = generate(
-      {
-        start_date: date,
-        servings: 2,
-        days: 5,
-        max_minutes: 35,
-        leftovers: false,
-        recipe_ids: ["n01", "n02", "d6", "n11", "r4"],
-      },
-      user,
-      await recipes(),
-    );
+    const { pantry, favorites, meal_plans } = sample(date, await recipes());
     const db = await getPool().getConnection();
     try {
       await db.beginTransaction();
@@ -94,8 +66,8 @@ function install(app, { readUser, recipes, mutate }) {
           username,
           await auth.hashPassword(randomBytes(32).toString("hex")),
           JSON.stringify(pantry),
-          JSON.stringify(user.favorites),
-          JSON.stringify([plan]),
+          JSON.stringify(favorites),
+          JSON.stringify(meal_plans),
         ],
       );
       await db.execute(

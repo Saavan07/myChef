@@ -332,7 +332,7 @@ function installUserRoutes(app, { assistant } = {}) {
       async (req, res) =>
         res.json(
           await mutate(req.account.id, ["meal_plans"], async (user, db) =>
-            d.swapPlan(
+            core.swap(
               d.planFrom(user, req.params.planId),
               req.body || {},
               user,
@@ -360,7 +360,11 @@ function installUserRoutes(app, { assistant } = {}) {
     const user = await readUser(req.account.id);
     const plan = d.planFrom(user, req.params.planId);
     res.json(
-      d.matchingRecipes(await recipes(getPool(), user), user, plan.max_minutes),
+      d.matchingRecipes(
+        await recipes(getPool(), user),
+        d.forPlan(user, plan),
+        plan.max_minutes,
+      ),
     );
   });
   app.get(

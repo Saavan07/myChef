@@ -1,3 +1,4 @@
+import { asset, demo, food } from "./api";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -69,11 +70,13 @@ function current(): Tab {
     "Today"
   );
 }
+let selection = "";
 function key(id: string) {
   return "mychef.plan." + id;
 }
 function readChoice(id: string) {
   try {
+    if (demo) return selection;
     return localStorage.getItem(key(id)) || "";
   } catch {
     return "";
@@ -81,6 +84,10 @@ function readChoice(id: string) {
 }
 function remember(id: string, plan?: string) {
   try {
+    if (demo) {
+      selection = plan || "";
+      return;
+    }
     if (plan) localStorage.setItem(key(id), plan);
     else localStorage.removeItem(key(id));
   } catch {
@@ -259,6 +266,7 @@ function Screen() {
         if (session) await login(session.user_id);
         setReady(true);
         if (
+          !demo &&
           base === location.origin &&
           "serviceWorker" in navigator &&
           !window.__APP_CONFIG__?.disableOffline
@@ -295,7 +303,8 @@ function Screen() {
     };
   }, [!!modal]);
   useEffect(() => {
-    if (!kitchen || modal || (tab !== "Shopping" && tab !== "Friends")) return;
+    if (demo || !kitchen || modal || (tab !== "Shopping" && tab !== "Friends"))
+      return;
     const sync = () => {
       if (!document.hidden && !locked.current) void refresh().catch(() => {});
     };
@@ -309,7 +318,7 @@ function Screen() {
   if (error)
     return (
       <main className="startup">
-        <img src="/mark.svg" width="72" alt="myChef" />
+        <img src={asset("/mark.svg")} width="72" alt="myChef" />
         <h1>Can't open the kitchen</h1>
         <p>{error}</p>
         <button className="primary" onClick={() => location.reload()}>
@@ -321,7 +330,7 @@ function Screen() {
   if (!ready || !catalog || !settings)
     return (
       <div className="startup">
-        <img src="/mark.svg" width="72" alt="myChef" />
+        <img src={asset("/mark.svg")} width="72" alt="myChef" />
         <Loading />
       </div>
     );
@@ -377,6 +386,7 @@ function Screen() {
               </button>
             </p>
           ) : (
+            !demo &&
             !online && (
               <p className="warning">
                 You're offline. Changes need a connection. Timers keep counting
@@ -438,7 +448,7 @@ function Logo() {
       onClick={() => go("Today")}
       aria-label="myChef home"
     >
-      <img width={37} src="/mark.svg" alt="" />
+      <img width={37} src={asset("/mark.svg")} alt="" />
       myChef
     </button>
   );
@@ -490,14 +500,24 @@ function Navigation() {
             <MessageCircle />
             <span>Ask myChef</span>
           </button>
-          {kitchen?.guest && (
+          {demo ? (
             <div className="guest-note">
-              <b>Guest kitchen</b>
-              <p>Keep your sample week and changes past 24 hours.</p>
-              <button onClick={() => open({ kind: "claim" })}>
-                Save kitchen <ArrowRight />
+              <b>Offline demo</b>
+              <p>Changes last until you reload this tab.</p>
+              <button onClick={() => open({ kind: "account" })}>
+                Demo settings <ArrowRight />
               </button>
             </div>
+          ) : (
+            kitchen?.guest && (
+              <div className="guest-note">
+                <b>Guest kitchen</b>
+                <p>Keep your sample week and changes past 24 hours.</p>
+                <button onClick={() => open({ kind: "claim" })}>
+                  Save kitchen <ArrowRight />
+                </button>
+              </div>
+            )
           )}
           <button
             className="collapse"
@@ -602,7 +622,7 @@ function AccountButton() {
       <span className="avatar">
         {kitchen.guest ? <UserRound /> : kitchen.username[0].toUpperCase()}
       </span>
-      <span>{kitchen.guest ? "Guest" : kitchen.username}</span>
+      <span>{demo ? "Demo" : kitchen.guest ? "Guest" : kitchen.username}</span>
       <ChevronDown />
     </button>
   ) : (
@@ -615,7 +635,7 @@ function Start() {
   const { begin, busy, open, tab } = useApp();
   return (
     <section className="start-card">
-      <img src="/food/bowl.webp" alt="" />
+      <img src={food("bowl")} alt="" />
       <div>
         <h2>
           {tab === "Friends"

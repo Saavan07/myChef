@@ -1,3 +1,4 @@
+import { food } from "./api";
 import { useState } from "react";
 import {
   Plus,
@@ -215,7 +216,7 @@ export function ItemForm({
   );
 }
 export function Pantry() {
-  const { kitchen: k, open, go, recipe } = useSigned();
+  const { kitchen: k, open, go } = useSigned();
   const [query, search] = useState("");
   const items = k.pantry
     .filter((i) => i.name.toLowerCase().includes(query.toLowerCase()))
@@ -304,13 +305,7 @@ export function Pantry() {
                   key={r.id}
                   label={r.name}
                   detail={r.pantry_percent + "% by ingredient coverage"}
-                  icon={
-                    <img
-                      className="thumb"
-                      src={"/food/" + recipe(r.id)?.image + ".webp"}
-                      alt=""
-                    />
-                  }
+                  icon={<img className="thumb" src={food(r.image)} alt="" />}
                   onClick={() => open({ kind: "recipe", recipe: r })}
                 />
               ))}

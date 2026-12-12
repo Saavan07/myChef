@@ -1,3 +1,4 @@
+import { demo, food } from "./api";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -44,9 +45,7 @@ const portions: Record<string, string> = {
   too_large: "Too large",
 };
 function thumbnail(userId: string, e: Journal, r?: Recipe) {
-  return e.photo
-    ? base + photoPath(userId, e)
-    : "/food/" + (r?.image || "bowl") + ".webp";
+  return e.photo ? base + photoPath(userId, e) : food(r?.image || "bowl");
 }
 export function JournalPage() {
   const { kitchen: k, open, recipe, go } = useSigned();
@@ -229,69 +228,84 @@ export function RecordSheet({ event }: { event: Journal }) {
         src={thumbnail(k.user_id, e, r)}
         alt={e.photo ? "Your dinner" : "Recipe illustration"}
       />
-      <small>
-        {e.photo
-          ? "Your photo. Replacing it removes the image from earlier shares."
-          : "Recipe illustration. Upload your own photo to remember this meal."}
-      </small>
-      <div className="actions">
-        <label className="secondary file-button">
-          <ImagePlus />
-          {e.photo ? "Replace" : "Add photo"}
-          <input
-            key={fileKey}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            disabled={busy}
-            onChange={(ev) => {
-              const file = ev.target.files?.[0];
-              if (file)
-                void run(
-                  () => upload(file),
-                  () => notify("Saved your private photo."),
-                );
-              reset(fileKey + 1);
-            }}
-          />
-        </label>
-        {e.photo && (
-          <>
-            <a
-              className="secondary"
-              href={base + photoPath(k.user_id, e)}
-              download="dinner.jpg"
-            >
-              Download
-            </a>
-            <button
-              className="icon"
-              aria-label="Delete photo"
-              onClick={() => {
-                if (
-                  confirm(
-                    "Remove the photo from your journal and earlier shares?",
-                  )
-                )
-                  save(url + "/photo", "DELETE", undefined, "Photo removed.");
-              }}
-            >
-              <Trash2 />
-            </button>
-          </>
-        )}
-        {!k.guest && (
-          <button
-            className="secondary"
-            onClick={() => open({ kind: "share", type: "photo", event: e })}
-          >
-            <Share2 />
-            Share meal
-          </button>
-        )}
-      </div>
+      {demo ? (
+        <small>
+          Recipe illustration. Photo uploads are available in the full app.
+        </small>
+      ) : (
+        <>
+          <small>
+            {e.photo
+              ? "Your photo. Replacing it removes the image from earlier shares."
+              : "Recipe illustration. Upload your own photo to remember this meal."}
+          </small>
+          <div className="actions">
+            <label className="secondary file-button">
+              <ImagePlus />
+              {e.photo ? "Replace" : "Add photo"}
+              <input
+                key={fileKey}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                disabled={busy}
+                onChange={(ev) => {
+                  const file = ev.target.files?.[0];
+                  if (file)
+                    void run(
+                      () => upload(file),
+                      () => notify("Saved your private photo."),
+                    );
+                  reset(fileKey + 1);
+                }}
+              />
+            </label>
+            {e.photo && (
+              <>
+                <a
+                  className="secondary"
+                  href={base + photoPath(k.user_id, e)}
+                  download="dinner.jpg"
+                >
+                  Download
+                </a>
+                <button
+                  className="icon"
+                  aria-label="Delete photo"
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "Remove the photo from your journal and earlier shares?",
+                      )
+                    )
+                      save(
+                        url + "/photo",
+                        "DELETE",
+                        undefined,
+                        "Photo removed.",
+                      );
+                  }}
+                >
+                  <Trash2 />
+                </button>
+              </>
+            )}
+            {!k.guest && (
+              <button
+                className="secondary"
+                onClick={() => open({ kind: "share", type: "photo", event: e })}
+              >
+                <Share2 />
+                Share meal
+              </button>
+            )}
+          </div>
+        </>
+      )}
       <div className="inset stack">
         <div className="between">
-          <b>{e.servings} servings</b>
+          <b>
+            {e.servings} {e.servings === 1 ? "serving" : "servings"}
+          </b>
           <small>Planned for {day(e.date)}</small>
         </div>
         {e.plan_id ? (
@@ -434,6 +448,22 @@ export function Circle() {
     [report, setReport] = useState(""),
     [reason, write] = useState(""),
     [view, select] = useState("All");
+  if (demo)
+    return (
+      <Empty
+        heading="Cook with friends"
+        icon={<Users />}
+        action={
+          <button className="primary" onClick={() => go("Recipes")}>
+            Browse recipes
+          </button>
+        }
+      >
+        This demo keeps everything in one tab. In a connected kitchen, friends
+        can send recipes, share photos of meals and check off groceries
+        together.
+      </Empty>
+    );
   if (k.guest)
     return (
       <Empty
@@ -705,7 +735,7 @@ function Post({ item: i }: { item: Shared }) {
           className="plan-dish"
           onClick={() => open({ kind: "recipe", recipe: r })}
         >
-          <img className="thumb" src={"/food/" + r.image + ".webp"} alt="" />
+          <img className="thumb" src={food(r.image)} alt="" />
           <span>
             {r.name}
             <small>{r.prep_time_minutes} minutes</small>
@@ -758,11 +788,7 @@ function Post({ item: i }: { item: Shared }) {
                 className="plan-dish"
                 onClick={() => open({ kind: "recipe", recipe: r })}
               >
-                <img
-                  className="thumb"
-                  src={"/food/" + r.image + ".webp"}
-                  alt=""
-                />
+                <img className="thumb" src={food(r.image)} alt="" />
                 <span>{r.name}</span>
               </button>
             ) : null;

@@ -1,3 +1,4 @@
+import { demo, food } from "./api";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -107,7 +108,7 @@ export function Card({
         className="card-cover"
         onClick={() => open({ kind: "recipe", recipe: r })}
       >
-        <img loading="lazy" src={"/food/" + r.image + ".webp"} alt="" />
+        <img loading="lazy" src={food(r.image)} alt="" />
         <span className="time-tag">
           <Clock3 />
           {r.prep_time_minutes} min
@@ -142,10 +143,13 @@ export function HomePage() {
   const plan = kitchen?.plan;
   const [slide, slideTo] = useState(0);
   const [selectedId, select] = useState("");
+  const pending = plan?.entries.filter(
+    (e) =>
+      !plan.completions?.[e.id] &&
+      (!e.source_entry_id || plan.completions?.[e.source_entry_id]),
+  );
   const next =
-    plan?.entries.find((e) => !plan.completions?.[e.id] && e.date >= today()) ||
-    plan?.entries.find((e) => !plan.completions?.[e.id]) ||
-    plan?.entries[0];
+    pending?.find((e) => e.date >= today()) || pending?.[0] || plan?.entries[0];
   const entry = plan?.entries.find((e) => e.id === selectedId) ?? next;
   const ideas = (kitchen ? kitchen.recommendations.map((x) => x.id) : featured)
     .map((id) => recipe(id)!)
@@ -154,6 +158,9 @@ export function HomePage() {
   const meals = plan?.entries;
   const done = entry && plan?.completions?.[entry.id];
   const left = entry?.kind === "leftover";
+  const needsBatch =
+    left && !done && !plan?.completions?.[entry?.source_entry_id || ""];
+  const source = plan?.entries.find((e) => e.id === entry?.source_entry_id);
   const current = entry && plan?.progress?.[entry.id];
   const count = kitchen?.list?.shopping_list_items.filter(
     (i) => !i.checked,
@@ -177,11 +184,9 @@ export function HomePage() {
         >
           <img
             className="hero-image"
-            src={
-              "/food/" +
-              (r.id === "n01" ? "salmon" : r.id === "d6" ? "tacos" : r.image) +
-              ".webp"
-            }
+            src={food(
+              r.id === "n01" ? "salmon" : r.id === "d6" ? "tacos" : r.image,
+            )}
             alt=""
             fetchPriority="high"
           />
@@ -204,7 +209,10 @@ export function HomePage() {
               </span>
               <span>
                 <Users />
-                {entry?.servings || r.base_servings} servings
+                {entry?.servings || r.base_servings}{" "}
+                {(entry?.servings || r.base_servings) === 1
+                  ? "serving"
+                  : "servings"}
               </span>
               {r.nutrition && (
                 <span>
@@ -219,7 +227,14 @@ export function HomePage() {
               </p>
             )}
             <div className="actions">
-              {entry && eligible ? (
+              {entry && eligible && needsBatch && source ? (
+                <button
+                  className="hero-btn"
+                  onClick={() => open({ kind: "cook", entry: source })}
+                >
+                  Cook {day(source.date)}'s batch first <ArrowRight />
+                </button>
+              ) : entry && eligible ? (
                 <button
                   className="hero-btn"
                   onClick={() => open({ kind: "cook", entry })}
@@ -313,16 +328,28 @@ export function HomePage() {
           custom bowl.
         </Empty>
       )}
-      {kitchen?.guest && (
+      {demo ? (
         <div className="guest-banner">
           <span>
-            <b>Sample kitchen</b> Try it for 24 hours or save your changes.
+            <b>Offline demo</b> Try the sample week. Your changes reset when you
+            reload.
           </span>
-          <button onClick={() => open({ kind: "claim" })}>
-            Save kitchen
-            <ArrowRight />
+          <button onClick={() => open({ kind: "helper" })}>
+            Ask myChef <ArrowRight />
           </button>
         </div>
+      ) : (
+        kitchen?.guest && (
+          <div className="guest-banner">
+            <span>
+              <b>Sample kitchen</b> Try it for 24 hours or save your changes.
+            </span>
+            <button onClick={() => open({ kind: "claim" })}>
+              Save kitchen
+              <ArrowRight />
+            </button>
+          </div>
+        )
       )}
       {meals && plan && (
         <section>
@@ -481,7 +508,7 @@ function DayCard({
           <RefreshCw />
         ) : null}
       </span>
-      {r && <img src={"/food/" + r.image + ".webp"} alt="" />}
+      {r && <img src={food(r.image)} alt="" />}
       <strong>{r?.name || "Missing recipe"}</strong>
     </button>
   );
@@ -691,7 +718,7 @@ export function Details({ recipe: r }: { recipe: Recipe }) {
   return (
     <Sheet title={r.name} eyebrow={r.cuisine + " / " + title(r.meal_type)} wide>
       <div className="detail-top">
-        <img src={"/food/" + r.image + ".webp"} alt="" />
+        <img src={food(r.image)} alt="" />
         <div>
           <div className="between">
             <span className="inline">
@@ -1008,7 +1035,7 @@ export function Studio({ initial }: { initial?: Record<string, string> }) {
             className="action-row"
             onClick={() => open({ kind: "recipe", recipe: r })}
           >
-            <img className="thumb" src="/food/bowl.webp" alt="" />
+            <img className="thumb" src={food("bowl")} alt="" />
             <span>
               {r.name}
               <small>

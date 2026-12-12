@@ -1,3 +1,4 @@
+import { food } from "./api";
 import { useState } from "react";
 import {
   Plus,
@@ -175,7 +176,10 @@ export function Planner() {
                 const leftover = e.kind === "leftover",
                   source = p.entries.find((x) => x.id === e.source_entry_id);
                 const fits =
-                  r && r.eligible && r.prep_time_minutes <= p.max_minutes;
+                  r &&
+                  r.eligible &&
+                  r.fits_plan !== false &&
+                  r.prep_time_minutes <= p.max_minutes;
                 const started = p.progress?.[e.id];
                 return (
                   <article
@@ -194,11 +198,7 @@ export function Planner() {
                       onClick={() => r && open({ kind: "recipe", recipe: r })}
                     >
                       {r && (
-                        <img
-                          className="thumb"
-                          src={"/food/" + r.image + ".webp"}
-                          alt=""
-                        />
+                        <img className="thumb" src={food(r.image)} alt="" />
                       )}
                       <span>
                         {r?.name ?? "Unavailable"}
@@ -213,7 +213,9 @@ export function Planner() {
                                 : r?.prep_time_minutes +
                                   " min / " +
                                   e.servings +
-                                  " servings" +
+                                  (e.servings === 1
+                                    ? " serving"
+                                    : " servings") +
                                   (e.servings > p.servings
                                     ? " including leftovers"
                                     : "")}
@@ -491,11 +493,7 @@ export function PlanForm({
     >
       {initial && (
         <div className="recipe-summary">
-          <img
-            className="thumb"
-            src={"/food/" + initial.image + ".webp"}
-            alt=""
-          />
+          <img className="thumb" src={food(initial.image)} alt="" />
           <div>
             <b>{initial.name}</b>
             <small>First dinner / {initial.prep_time_minutes} minutes</small>
@@ -734,7 +732,7 @@ export function Schedule({
   return (
     <Sheet title={again ? "Cook again" : "Add to plan"}>
       <div className="recipe-summary">
-        <img className="thumb" src={"/food/" + r.image + ".webp"} alt="" />
+        <img className="thumb" src={food(r.image)} alt="" />
         <div>
           <b>{r.name}</b>
           <small>{r.prep_time_minutes} min</small>
@@ -857,7 +855,7 @@ export function Swap({ entry: e }: { entry: Entry }) {
             className="plan-dish"
             onClick={() => open({ kind: "recipe", recipe: r })}
           >
-            <img className="thumb" src={"/food/" + r.image + ".webp"} alt="" />
+            <img className="thumb" src={food(r.image)} alt="" />
             <span>
               {r.name}
               <small>
@@ -1284,11 +1282,7 @@ export function Helper() {
                   className="plan-dish"
                   onClick={() => open({ kind: "recipe", recipe: r })}
                 >
-                  <img
-                    className="thumb"
-                    src={"/food/" + r.image + ".webp"}
-                    alt=""
-                  />
+                  <img className="thumb" src={food(r.image)} alt="" />
                   <span>
                     {r.name}
                     <small>
@@ -1410,11 +1404,7 @@ function DraftCard({
         if (!dish) return null;
         return (
           <div key={entry.date} className="plan-dish">
-            <img
-              className="thumb"
-              src={"/food/" + dish.image + ".webp"}
-              alt=""
-            />
+            <img className="thumb" src={food(dish.image)} alt="" />
             <span>
               <small>
                 {dateLabel(entry.date)} ·{" "}

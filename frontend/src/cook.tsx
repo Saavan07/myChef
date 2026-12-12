@@ -1,3 +1,4 @@
+import { demo, food } from "./api";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -117,14 +118,16 @@ export function Cook({ entry }: { entry: Entry }) {
     live = useRef(true),
     lock = useRef(false),
     alarmed = useRef<number | null>(null);
-  const voice = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const voice = demo
+    ? undefined
+    : window.SpeechRecognition || window.webkitSpeechRecognition;
   const last = k.history.find(
     (h) =>
       h.recipe_id === entry.recipe_id &&
       h.entry_id !== entry.id &&
       h.feedback.notes,
   );
-  const speech = !!window.speechSynthesis;
+  const speech = !demo && !!window.speechSynthesis;
   function load() {
     fail("");
     void api<Cooking>(path)
@@ -507,7 +510,7 @@ export function Cook({ entry }: { entry: Entry }) {
       ) : (
         <>
           <div className="cook-summary">
-            <img className="thumb" src={"/food/" + r.image + ".webp"} alt="" />
+            <img className="thumb" src={food(r.image)} alt="" />
             <div>
               <b>{entry.servings} servings</b>
               <small>

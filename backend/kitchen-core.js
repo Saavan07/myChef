@@ -254,6 +254,37 @@ function advance(user, plan, entryId, payload, all) {
   plan.progress[result.entry.id] = progress;
   return { ...result, progress };
 }
+function swap(plan, payload, user, all, auto = false) {
+  const target = plan.entries.find((e) => e.id === payload.entry_id);
+  if (
+    !target ||
+    !auto ||
+    target.kind !== "cook" ||
+    target.locked ||
+    plan.completions?.[target.id]
+  )
+    return d.swapPlan(plan, payload, user, all, auto);
+  d.checkVersion(plan, payload.version);
+  const candidates = d
+    .matchingRecipes(all, d.forPlan(user, plan), plan.max_minutes)
+    .filter((r) => r.id !== target.recipe_id);
+  const selected = m.ranked(
+    candidates,
+    user,
+    m.replacementOptions(user, plan, target, all),
+  )[0];
+  if (!selected)
+    throw new d.InputError(
+      "No different dinner fits your dietary, time and store settings.",
+      422,
+    );
+  return d.swapPlan(
+    plan,
+    { ...payload, new_recipe_id: selected.recipe.id },
+    user,
+    all,
+  );
+}
 function editPlan(user, plan, payload, all, events) {
   d.checkVersion(plan, payload?.version);
   if (payload.action === "servings") {
@@ -317,6 +348,7 @@ module.exports = {
   dietaryOptions,
   cooking,
   advance,
+  swap,
   editPlan,
   tick,
   updateNotes,

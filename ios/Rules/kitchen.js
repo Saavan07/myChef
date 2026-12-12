@@ -169,7 +169,8 @@ function execute(user, method, path, body) {
       return { removed: true };
     }
     if (!action) return core.editPlan(user, plan, body, all, history(user));
-    if (action === "swap") return d.swapPlan(plan, body, user, all);
+    if (action === "swap" || action === "swap-auto")
+      return core.swap(plan, body, user, all, action === "swap-auto");
     if (action === "shopping-list") return core.tick(user, plan, body, all);
     if (action === "purchases") return k.recordPurchases(user, plan, body, all);
     if (action === "cooking") {
@@ -244,4 +245,4 @@ function run(state, method, path, parameters) {
     });
   }
 }
-module.exports = { run };
+module.exports = { run, fresh };

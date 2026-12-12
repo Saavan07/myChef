@@ -12,7 +12,7 @@ import {
   RefreshCw,
   Copy,
 } from "lucide-react";
-import { api, base } from "./api";
+import { api, base, demo } from "./api";
 import { type Session, title } from "./model";
 import { useApp, useSigned, Sheet, Choice, Submit, Row } from "./context";
 type Mode = "login" | "register" | "claim" | "recover";
@@ -319,6 +319,41 @@ export function Account() {
     [newPw, change] = useState(""),
     [value, confirm] = useState(""),
     [code, recovery] = useState("");
+  if (demo)
+    return (
+      <Sheet title="Offline demo" eyebrow="Kitchen settings">
+        <p>
+          Try planning, swapping and cooking in this tab. Changes reset when you
+          reload. No account or API key is needed.
+        </p>
+        <Row
+          icon={<SlidersHorizontal />}
+          label="Dietary preferences"
+          detail="Filter your dinners and shopping list."
+          onClick={() => open({ kind: "settings" })}
+        />
+        <Row
+          icon={<Info />}
+          label="About & privacy"
+          onClick={() => open({ kind: "privacy" })}
+        />
+        <Row
+          icon={<RefreshCw />}
+          label="Reset demo"
+          detail="Start again with the sample kitchen."
+          onClick={() => {
+            if (
+              window.confirm(
+                "Erase your demo changes and reload the sample kitchen?",
+              )
+            ) {
+              location.hash = "today";
+              location.reload();
+            }
+          }}
+        />
+      </Sheet>
+    );
   function choose(tab: string) {
     set(tab);
     secret("");
@@ -565,34 +600,49 @@ function confirmGuest() {
 export function Privacy() {
   return (
     <Sheet title="About myChef">
-      <h3>What stays in your kitchen</h3>
-      <p>
-        The server stores your account, preferences, plans, grocery prices,
-        notes and photos. Sessions use an HttpOnly cookie. This browser
-        remembers which plan you opened. It can also cache the public recipe
-        book and illustrations for offline reading. Private kitchen data stays
-        out of that cache. Guests expire after 24 hours and are cleaned up on
-        server startup and hourly.
-      </p>
-      <p>
-        You choose what to send to a friend. Shared lists include extras and
-        update as you shop. Copies of shared recipes and plans are independent.
-        Photos are resized and metadata is removed. Store reviews are visible to
-        signed-in users.
-      </p>
-      <p>
-        Use Kitchen settings to download data or delete your account. Download
-        photos individually from Journal. Block a connection to remove your
-        shared thread.
-      </p>
-      <h3>Optional services</h3>
-      <p>
-        The local helper uses recipe rules. Choosing AI sends your request and
-        relevant dietary, pantry and planning information to OpenAI. The server
-        tracks requests and token counts. In-app store search sends your
-        location query to Google Places. Voice recognition can use your device
-        provider’s service. Voice and Maps work only when you choose them.
-      </p>
+      {demo ? (
+        <>
+          <h3>Offline demo</h3>
+          <p>
+            Recipes, pictures and planning tools run from this file. Kitchen
+            data stays in the current tab until you reload. Connected accounts,
+            photo uploads, sharing and AI requests are available in other
+            versions. External links open only when selected.
+          </p>
+        </>
+      ) : (
+        <>
+          <h3>What stays in your kitchen</h3>
+          <p>
+            The server stores your account, preferences, plans, grocery prices,
+            notes and photos. Sessions use an HttpOnly cookie. This browser
+            remembers which plan you opened. It can also cache the public recipe
+            book and illustrations for offline reading. Private kitchen data
+            stays out of that cache. Guests expire after 24 hours and are
+            cleaned up on server startup and hourly.
+          </p>
+          <p>
+            You choose what to send to a friend. Shared lists include extras and
+            update as you shop. Copies of shared recipes and plans are
+            independent. Photos are resized and metadata is removed. Store
+            reviews are visible to signed-in users.
+          </p>
+          <p>
+            Use Kitchen settings to download data or delete your account.
+            Download photos individually from Journal. Block a connection to
+            remove your shared thread.
+          </p>
+          <h3>Optional services</h3>
+          <p>
+            The local helper uses recipe rules. Choosing AI sends your request
+            and relevant dietary, pantry and planning information to OpenAI. The
+            server tracks requests and token counts. In-app store search sends
+            your location query to Google Places. Voice recognition can use your
+            device provider’s service. Voice and Maps work only when you choose
+            them.
+          </p>
+        </>
+      )}
       <h3>Check before you cook</h3>
       <p>
         Images are generated illustrations. Nutrition estimates use{" "}
