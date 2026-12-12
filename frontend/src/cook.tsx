@@ -27,7 +27,12 @@ import {
   type Progress,
   type Journal,
 } from "./model";
-import { speak, interpretCooking, type Recognition } from "./voice";
+import {
+  speak,
+  interpretCooking,
+  durationLabel,
+  type Recognition,
+} from "./voice";
 export function Notes({
   data,
   change,
@@ -132,6 +137,14 @@ export function Cook({ entry }: { entry: Entry }) {
     entry.kind === "cook" &&
     k.recipes.find((r) => r.id === entry.recipe_id)?.experience;
   const speech = !demo && !!window.speechSynthesis;
+  function stopListening() {
+    const rec = recognition.current;
+    recognition.current = null;
+    if (rec) {
+      if (live.current) listen(false);
+      rec.abort();
+    }
+  }
   function load() {
     fail("");
     void api<Cooking>(path)
@@ -155,25 +168,29 @@ export function Cook({ entry }: { entry: Entry }) {
     const timer = setInterval(() => tick(Date.now()), 500);
     const hidden = () => {
       if (document.hidden) {
-        recognition.current?.abort();
+        stopListening();
         window.speechSynthesis?.cancel();
       }
     };
     document.addEventListener("visibilitychange", hidden);
     return () => {
       live.current = false;
-      recognition.current?.abort();
+      stopListening();
       window.speechSynthesis?.cancel();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", hidden);
     };
   }, [path]);
-  const end = data?.progress.timer_ends_at;
+  const end = data?.progress.timer_ends_at,
+    held = data?.progress.timer_paused_seconds;
   useEffect(() => {
     if (end && now >= end && alarmed.current !== end) {
       alarmed.current = end;
       answerWith("Time's up. Check your food.");
-      if (audio) speak("Time's up. Check your food.");
+      if (audio && !document.hidden) {
+        stopListening();
+        speak("Time's up. Check your food.");
+      }
     }
   }, [now, end, audio]);
   useEffect(() => {
@@ -221,6 +238,7 @@ export function Cook({ entry }: { entry: Entry }) {
   const paused = pending || busy;
   async function progress(changes: Partial<Progress>, forceSpeak = false) {
     if (lock.current || busy) return;
+    stopListening();
     lock.current = true;
     wait(true);
     answerWith("");
@@ -237,8 +255,25 @@ export function Cook({ entry }: { entry: Entry }) {
         change(String(next.timer_minutes || 5));
         if (audio || forceSpeak) speak(next.instruction);
       }
-      if (changes.timer_ends_at !== undefined && (audio || forceSpeak))
-        speak(changes.timer_ends_at ? "Timer started." : "Timer canceled.");
+      if (changes.timer_ends_at !== undefined) {
+        const seconds =
+          changes.timer_paused_seconds ||
+          (changes.timer_ends_at
+            ? Math.max(
+                0,
+                Math.ceil((changes.timer_ends_at - Date.now()) / 1000),
+              )
+            : 0);
+        const line = changes.timer_paused_seconds
+          ? "Timer paused with " + durationLabel(seconds) + " left."
+          : !changes.timer_ends_at
+            ? "Timer cleared."
+            : seconds
+              ? "Timer set for " + durationLabel(seconds) + "."
+              : "Time's up. Check your food.";
+        answerWith(line);
+        if ((audio || forceSpeak) && !document.hidden) speak(line);
+      }
       await refresh();
     } catch (e) {
       if (live.current) {
@@ -260,31 +295,56 @@ export function Cook({ entry }: { entry: Entry }) {
     }
     if (
       seconds &&
-      end &&
-      end > Date.now() &&
-      !confirm("Replace the running timer?")
+      (held || (end && end > Date.now())) &&
+      !confirm("Replace the current timer?")
     )
       return;
     void progress(
       {
         timer_ends_at: seconds ? Date.now() + Math.round(seconds * 1000) : null,
+        timer_paused_seconds: null,
       },
       spoken,
     );
   }
   function handle(q: string, spoken = false) {
-    if (!live.current || lock.current || review) return;
+    if (!live.current || lock.current || review || busy || document.hidden)
+      return;
+    stopListening();
     const action = interpretCooking(q, c);
     if (action.kind === "answer") {
       answerWith(action.text);
       if (audio || spoken) speak(action.text);
     } else if (action.kind === "timer") timer(action.seconds, spoken);
-    else void progress({ step: action.step }, spoken);
+    else if (action.kind === "step")
+      void progress({ step: action.step }, spoken);
+    else if (action.kind === "pause" || (action.kind === "extend" && held)) {
+      void progress(
+        {
+          timer_ends_at: null,
+          timer_paused_seconds:
+            action.kind === "pause"
+              ? action.seconds
+              : (held || 0) + action.seconds,
+        },
+        spoken,
+      );
+    } else {
+      void progress(
+        {
+          timer_ends_at:
+            (action.kind === "extend" && end ? end : Date.now()) +
+            action.seconds * 1000,
+          timer_paused_seconds: null,
+        },
+        spoken,
+      );
+    }
   }
   function hear() {
     if (!voice) return;
     if (listening) {
-      recognition.current?.abort();
+      stopListening();
       listen(false);
       return;
     }
@@ -294,8 +354,14 @@ export function Cook({ entry }: { entry: Entry }) {
       rec.lang = "en-US";
       rec.interimResults = false;
       rec.continuous = false;
-      rec.onend = () => listen(false);
+      rec.onend = () => {
+        if (recognition.current !== rec) return;
+        recognition.current = null;
+        listen(false);
+      };
       rec.onerror = (e) => {
+        if (recognition.current !== rec) return;
+        recognition.current = null;
         listen(false);
         if (e.error !== "aborted")
           answerWith(
@@ -303,13 +369,22 @@ export function Cook({ entry }: { entry: Entry }) {
           );
       };
       rec.onresult = (e) => {
-        if (live.current && recognition.current === rec)
-          handle(e.results[0][0].transcript, true);
+        if (
+          !live.current ||
+          recognition.current !== rec ||
+          !e.results[0]?.isFinal
+        )
+          return;
+        const transcript = e.results[0][0]?.transcript?.trim();
+        recognition.current = null;
+        listen(false);
+        if (transcript) handle(transcript, true);
       };
       recognition.current = rec;
       rec.start();
       listen(true);
     } catch {
+      recognition.current = null;
       listen(false);
       answerWith("Voice input is unavailable. Type a request below.");
     }
@@ -516,7 +591,9 @@ export function Cook({ entry }: { entry: Entry }) {
           <div className="cook-summary">
             <img className="thumb" src={food(r.image)} alt="" />
             <div>
-              <b>{entry.servings} servings</b>
+              <b>
+                {entry.servings} {entry.servings === 1 ? "serving" : "servings"}
+              </b>
               <small>
                 {entry.kind === "leftover"
                   ? "Reserved portion"
@@ -528,6 +605,7 @@ export function Cook({ entry }: { entry: Entry }) {
                 className="secondary"
                 aria-pressed={audio}
                 onClick={() => {
+                  stopListening();
                   read(!audio);
                   audio
                     ? window.speechSynthesis.cancel()
@@ -606,7 +684,7 @@ export function Cook({ entry }: { entry: Entry }) {
                   className="primary"
                   disabled={paused || !c.source_finished}
                   onClick={() => {
-                    recognition.current?.abort();
+                    stopListening();
                     window.speechSynthesis?.cancel();
                     show(true);
                   }}
@@ -630,16 +708,44 @@ export function Cook({ entry }: { entry: Entry }) {
             <div className="between">
               <div className="inline">
                 <Timer />
-                <b>{end ? clock(end, now) : "Step timer"}</b>
+                <b>
+                  {held
+                    ? "Paused " + clock(held * 1000, 0)
+                    : end
+                      ? clock(end, now)
+                      : "Step timer"}
+                </b>
               </div>
-              {end ? (
-                <button
-                  className="secondary"
-                  disabled={paused}
-                  onClick={() => timer(null)}
-                >
-                  Clear timer
-                </button>
+              {end || held ? (
+                <div className="actions">
+                  {held || (end && end > now) ? (
+                    <>
+                      <button
+                        className="secondary"
+                        disabled={paused}
+                        onClick={() =>
+                          handle(held ? "resume timer" : "pause timer")
+                        }
+                      >
+                        {held ? "Resume timer" : "Pause timer"}
+                      </button>
+                      <button
+                        className="secondary"
+                        disabled={paused}
+                        onClick={() => handle("add one minute to the timer")}
+                      >
+                        +1 min
+                      </button>
+                    </>
+                  ) : null}
+                  <button
+                    className="secondary"
+                    disabled={paused}
+                    onClick={() => timer(null)}
+                  >
+                    Clear timer
+                  </button>
+                </div>
               ) : (
                 <div className="inline">
                   <input
@@ -687,8 +793,8 @@ export function Cook({ entry }: { entry: Entry }) {
               {voice
                 ? "Tap Speak for one command. Your browser may process audio online. "
                 : "Voice input is unavailable here. "}
-              Try “repeat”, “how much rice”, “next step” or “start a 5 minute
-              timer”.
+              Try “repeat”, “how much rice”, “what temperature”, “next step”,
+              “start a 5 minute timer” or “add one minute to the timer”.
             </small>
             <form
               className="inline"

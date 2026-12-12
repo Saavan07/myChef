@@ -177,10 +177,15 @@ await withBrowser(async (client) => {
     await button("Clear timer", dialog).waitFor();
     await sheet("Next step");
     await text(/^Step 2 of/i, dialog);
+    await sheet("Pause timer");
+    await button("Resume timer", dialog).waitFor();
     await page.reload();
     await click("Resume", rows.first());
     await text(/^Step 2 of/i, dialog);
-    await button("Clear timer", dialog).waitFor();
+    await sheet("+1 min");
+    await text(/Timer paused with [45] minutes/, dialog);
+    await sheet("Resume timer");
+    await button("Pause timer", dialog).waitFor();
     await sheet("Clear timer");
     await button("Start", dialog).waitFor();
     const advance = async () => {

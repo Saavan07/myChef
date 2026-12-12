@@ -73,6 +73,7 @@ struct CookingProgress: Codable, Hashable {
   let step: Int
   let completed: Bool
   let timerEndsAt: Int64?
+  let timerPausedSeconds: Int?
   let revision: Int?
   var deadline: Date? { timerEndsAt.map { Date(timeIntervalSince1970: Double($0) / 1000) } }
 }
@@ -345,6 +346,12 @@ enum KitchenFormat {
     if unit == "count" { return n }
     let plural = amount > 1 && ["cup", "clove", "slice", "can"].contains(unit)
     return n + " " + unit + (plural ? "s" : "")
+  }
+  static func durationLabel(_ seconds: Int) -> String {
+    [(seconds / 3600, "hour"), (seconds % 3600 / 60, "minute"), (seconds % 60, "second")]
+      .filter { $0.0 > 0 }
+      .map { String($0.0) + " " + $0.1 + ($0.0 == 1 ? "" : "s") }
+      .joined(separator: " and ")
   }
   static func clock(_ end: Date, now: Date = Date()) -> String {
     let secs = max(0, Int(end.timeIntervalSince(now).rounded(.up)))

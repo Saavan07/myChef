@@ -53,7 +53,9 @@ await withBrowser(async (client) => {
     await sheet("Speak");
     await page.evaluate((text) => {
       const s = window.hearing;
-      s.onresult({ results: [[{ transcript: text }]] });
+      s.onresult({
+        results: [Object.assign([{ transcript: text }], { isFinal: true })],
+      });
       s.onend();
     }, sentence);
   };
@@ -90,12 +92,34 @@ await withBrowser(async (client) => {
     (await page.evaluate(() => window.spoken)).at(-1),
     /rice for this batch/,
   );
+  await sheet("Speak");
+  await page.evaluate(() => {
+    const rec = window.hearing;
+    rec.onresult({
+      results: [
+        Object.assign([{ transcript: "next step" }], { isFinal: false }),
+      ],
+    });
+    rec.onend();
+    rec.onresult({
+      results: [
+        Object.assign([{ transcript: "next step" }], { isFinal: true }),
+      ],
+    });
+  });
+  await text(/^Step 1 of/i, dialog);
   await say("next step");
   await text(/^Step 2 of/i, dialog);
   await say("start a five minute timer");
   await button("Clear timer", dialog).waitFor();
   await say("how much time is left");
   assert.match((await page.evaluate(() => window.spoken)).at(-1), /^Timer/);
+  await say("pause my timer");
+  await button("Resume timer", dialog).waitFor();
+  await say("extend the timer by two minutes");
+  await text(/Timer paused with [67] minutes/, dialog);
+  await say("resume the timer");
+  await button("Pause timer", dialog).waitFor();
   await say("cancel the timer");
   await button("Start", dialog).waitFor();
   await sheet("Speak");

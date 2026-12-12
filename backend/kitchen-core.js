@@ -263,6 +263,13 @@ function advance(user, plan, entryId, payload, all) {
       Date.now() + 24 * 60 * 60 * 1000,
       true,
     );
+  const held = payload.timer_paused_seconds ?? null;
+  if (held !== null) {
+    d.number(held, "Paused timer", 1, 86400, true);
+    if (payload.timer_ends_at !== null)
+      throw new d.InputError("A timer can be running or paused, not both.");
+  }
+  progress.timer_paused_seconds = held;
   progress.timer_ends_at = payload.timer_ends_at;
   plan.progress ||= {};
   plan.progress[result.entry.id] = progress;

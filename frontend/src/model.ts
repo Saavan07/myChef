@@ -62,6 +62,7 @@ export type Progress = {
   step: number;
   completed: boolean;
   timer_ends_at: number | null;
+  timer_paused_seconds?: number | null;
   revision?: number;
 };
 export type Feedback = {

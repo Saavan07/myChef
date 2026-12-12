@@ -52,6 +52,131 @@ test("the shipped iPhone catalog matches server recipes, nutrition and studio ch
     JSON.parse(JSON.stringify(catalog(studio.withKitchen(seedRecipes)))),
   );
 });
+test("the companion separates oven settings from thermometer readings and does not guess", () => {
+  const salmon = {
+    ...cooking,
+    recipe: seedRecipes.find((r) => r.name.toLowerCase().includes("salmon")),
+  };
+  assert.match(
+    ask("What temperature?", salmon).text,
+    /oven to 425 F .*internal temperature of 145 F/,
+  );
+  assert.match(
+    ask("What temperature should the oven be?", salmon).text,
+    /oven to 425 F/,
+  );
+  assert.doesNotMatch(
+    ask("What should I preheat my oven to?", salmon).text,
+    /145 F/,
+  );
+  for (const question of [
+    "Internal temperature",
+    "How do I know when it's done?",
+    "Is it done?",
+    "What temperature should it reach?",
+  ]) {
+    const text = ask(question, salmon).text;
+    assert.match(text, /145 F/);
+    assert.doesNotMatch(text, /425 F/);
+  }
+  const veg = {
+    ...cooking,
+    recipe: { steps: salmon.recipe.steps.slice(0, 1) },
+  };
+  assert.match(ask("Internal temperature", veg).text, /doesn't specify/);
+  assert.match(ask("What temperature?", cooking).text, /doesn't specify/);
+  const leftover = {
+    ...cooking,
+    recipe: {
+      steps: [
+        {
+          instruction:
+            "Reheat your reserved portion until it reaches 165 F (74 C).",
+        },
+      ],
+    },
+  };
+  assert.match(ask("how can I tell if it is done?", leftover).text, /165 F/);
+});
+
+test("a timer can be paused, extended and restored without silent restarts", () => {
+  const running = { ...cooking, progress: { step: 0, timer_ends_at: 60500 } };
+  const held = { ...cooking, progress: { step: 0, timer_paused_seconds: 60 } };
+  assert.deepEqual(ask("pause the timer", running), {
+    kind: "pause",
+    seconds: 60,
+  });
+  assert.deepEqual(ask("add one minute to my timer", running), {
+    kind: "extend",
+    seconds: 60,
+  });
+  assert.deepEqual(ask("extend the timer by 30 seconds", held), {
+    kind: "extend",
+    seconds: 30,
+  });
+  assert.deepEqual(ask("resume my timer", held), {
+    kind: "resume",
+    seconds: 60,
+  });
+  assert.match(ask("time left", held).text, /paused with 1 minute/);
+  for (const request of [
+    "add two minutes to my timer",
+    "pause timer",
+    "resume timer",
+  ])
+    assert.equal(ask(request).kind, "answer");
+  assert.equal(ask("resume timer", running).kind, "answer");
+  assert.equal(ask("pause the timer", held).kind, "answer");
+  assert.equal(ask("extend the timer by 24 hours", held).kind, "answer");
+  assert.equal(ask("add 2 or 3 minutes to my timer", running).kind, "answer");
+  const request = kitchen();
+  const p = request(
+    "/meal-plan/generate",
+    {
+      start_date: "2026-12-14",
+      days: 1,
+      servings: 1,
+      leftovers: false,
+      max_minutes: 30,
+    },
+    "POST",
+  );
+  const path = "/meal-plans/" + p.id + "/cooking/" + p.entries[0].id;
+  const config = {
+    version: p.version,
+    revision: 0,
+    completed: false,
+    step: 0,
+    timer_ends_at: null,
+    timer_paused_seconds: 30,
+  };
+  for (const extra of [
+    { timer_ends_at: Date.now() + 3000 },
+    { timer_paused_seconds: 0 },
+    { timer_paused_seconds: 86401 },
+    { timer_paused_seconds: 0.5 },
+  ]) {
+    assert.throws(() => request(path, { ...config, ...extra }, "PATCH"), {
+      status: 400,
+    });
+  }
+  request(path, config, "PATCH");
+  assert.equal(request(path).progress.timer_paused_seconds, 30);
+  assert.throws(() => request(path, config, "PATCH"), { status: 409 });
+  const resumed = request(
+    path,
+    {
+      ...config,
+      revision: 1,
+      timer_paused_seconds: null,
+      timer_ends_at: Date.now() + 30000,
+    },
+    "PATCH",
+  );
+  assert.equal(resumed.progress.timer_paused_seconds, null);
+  assert.ok(resumed.progress.timer_ends_at > Date.now());
+});
+
 test("voice timers preserve decimals and handle compound, suggested and spoken durations", () => {
   for (const [command, seconds] of Object.entries({
     "set a timer": 60,
@@ -122,7 +247,7 @@ test("the speaking guide reports a recorded swap, scaled amounts and current pro
       ...cooking,
       progress: { step: 1, timer_ends_at: 61500 },
     }).text,
-    "Timer: 1:01",
+    "Timer has 1 minute and 1 second left.",
   );
   const ambiguous = {
     ...cooking,

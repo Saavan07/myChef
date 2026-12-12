@@ -71,6 +71,24 @@ import XCTest
     XCTAssertTrue(rice.text?.contains("2 cup") == true)
     let timer = try await again.command("set a timer for five minutes", session: restored)
     XCTAssertEqual(timer.seconds, 300)
+    let pause = try await again.command("pause the timer", session: restored)
+    XCTAssertEqual(pause.kind, "pause")
+    let remaining = try XCTUnwrap(pause.seconds)
+    XCTAssertTrue((1...300).contains(remaining))
+    try await again.write(
+      path, method: "PATCH",
+      fields: [
+        "version": 1, "revision": 1, "step": 1, "completed": false, "timer_ends_at": NSNull(),
+        "timer_paused_seconds": remaining,
+      ])
+    let paused: Cooking = try await store.request(path)
+    XCTAssertNil(paused.progress.deadline)
+    XCTAssertEqual(paused.progress.timerPausedSeconds, remaining)
+    let more = try await store.command("add a minute to my timer", session: paused)
+    XCTAssertEqual(more.kind, "extend")
+    XCTAssertEqual(more.seconds, 60)
+    let resume = try await store.command("resume timer", session: paused)
+    XCTAssertEqual(resume.seconds, remaining)
     let used = restored.usage.map { ["key": $0.key!, "quantity": $0.quantity] as [String: Any] }
     let finish: [String: Any] = [
       "version": 1, "pantry_revision": restored.pantryRevision,

@@ -4077,6 +4077,13 @@ var myChefRules = (() => {
             Date.now() + 24 * 60 * 60 * 1e3,
             true
           );
+        const held = payload.timer_paused_seconds ?? null;
+        if (held !== null) {
+          d.number(held, "Paused timer", 1, 86400, true);
+          if (payload.timer_ends_at !== null)
+            throw new d.InputError("A timer can be running or paused, not both.");
+        }
+        progress.timer_paused_seconds = held;
         progress.timer_ends_at = payload.timer_ends_at;
         plan.progress ||= {};
         plan.progress[result.entry.id] = progress;
@@ -5332,10 +5339,6 @@ var myChefRules = (() => {
     const plural = value > 1 && ["cup", "slice", "clove", "can"].includes(i.unit);
     return [kitchenNumber(value, i.unit), unit(i.unit) + (plural ? "s" : "")].filter(Boolean).join(" ");
   }
-  function clock(end, now = Date.now()) {
-    const sec = Math.max(0, Math.ceil((end - now) / 1e3));
-    return sec ? Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0") : "Time's up";
-  }
   var amount, unit;
   var init_model = __esm({
     "frontend/src/model.ts"() {
@@ -5348,9 +5351,18 @@ var myChefRules = (() => {
   // frontend/src/voice.ts
   var voice_exports = {};
   __export(voice_exports, {
+    durationLabel: () => durationLabel,
     interpretCooking: () => interpretCooking,
     speak: () => speak
   });
+  function durationLabel(seconds) {
+    const parts = [
+      [Math.floor(seconds / 3600), "hour"],
+      [Math.floor(seconds % 3600 / 60), "minute"],
+      [seconds % 60, "second"]
+    ];
+    return parts.filter(([n]) => n).map(([n, unit2]) => n + " " + unit2 + (n === 1 ? "" : "s")).join(" and ");
+  }
   function numeric(phrase) {
     if (/^(?:\d{1,5}(?:\.\d{1,3})?|\.\d{1,3})$/.test(phrase))
       return Number(phrase);
@@ -5398,7 +5410,8 @@ var myChefRules = (() => {
   function interpretCooking(text, data, now = Date.now()) {
     const q = text.toLowerCase().trim().replace(/[?!.,]+$/g, "").replace(/,\s+/g, " ").replace(/\s+/g, " ").replace(/^please /, "").replace(/ please$/, "");
     const answer = (text2) => ({ kind: "answer", text: text2 });
-    const { step, timer_ends_at } = data.progress;
+    const { step, timer_ends_at, timer_paused_seconds: held } = data.progress;
+    const remaining = held || (timer_ends_at ? Math.max(0, Math.ceil((timer_ends_at - now) / 1e3)) : 0);
     const s = data.recipe.steps[step];
     if (!s) return answer("Reopen this dinner to reload its current step.");
     if (/^(?:next|next step|continue|go forward|go to (?:the )?next step)$/.test(q))
@@ -5430,13 +5443,54 @@ var myChefRules = (() => {
       );
     if (/^(?:tip|tips|any tips|help me)$/.test(q))
       return answer(s.tip || "No extra tip for this step. " + s.instruction);
+    const oven = /^(?:oven (?:temp|temperature)|(?:what|which) (?:oven )?(?:temp|temperature)(?: (?:is|for|do i set|should i set|should) (?:the |my )?oven(?: to| be)?)|what (?:do i|should i) (?:set|preheat) (?:the |my )?oven to)$/.test(
+      q
+    );
+    const internal = /^(?:internal (?:temp|temperature)|what (?:internal )?(?:temp|temperature) (?:is safe|should (?:it|the food) (?:be|reach)|do i (?:need|check))|how (?:do i|can i) (?:know|tell) (?:when|if) (?:it|it's|it is) (?:is )?done|is it done)$/.test(
+      q
+    );
+    const both = /^(?:what (?:is |are )?(?:the )?(?:cooking )?temperatures?|temperature|temperatures|what temp|what temperature should i use)$/.test(
+      q
+    );
+    if (oven || internal || both) {
+      const method = data.recipe.steps.map((step2) => step2.instruction + " " + (step2.tip || "")).join(" ");
+      const preheat = method.match(/oven to (\d{3} F \(\d{2,3} C\))/i)?.[1];
+      const target = method.match(
+        /\b(?:145 F \(63 C\)|160 F \(71 C\)|165 F \(74 C\))/
+      )?.[0];
+      const lines = [];
+      if (preheat && !internal) lines.push("Set the oven to " + preheat + ".");
+      if (target && !oven)
+        lines.push(
+          "Use a food thermometer to check for an internal temperature of " + target + "."
+        );
+      return answer(
+        lines.join(" ") || (oven ? "This recipe doesn't specify an oven setting." : "This recipe doesn't specify that temperature. Check the written steps. I can't tell if the food is done.")
+      );
+    }
+    if (/^pause (?:the |my )?timer$/.test(q)) {
+      if (held) return answer("Your timer is already paused.");
+      return remaining ? { kind: "pause", seconds: remaining } : answer("No timer is running.");
+    }
+    if (/^resume (?:the |my )?timer$/.test(q))
+      return held ? { kind: "resume", seconds: held } : answer("There is no paused timer.");
+    const extra = q.match(/^add (.+) to (?:the |my )?timer$/) ?? q.match(/^extend (?:the |my )?timer by (.+)$/);
+    if (extra) {
+      if (!remaining) return answer("Set a timer first.");
+      const by = duration(extra[1]);
+      if (!by || remaining + by > 86400)
+        return answer(
+          "Give a clear duration that keeps the timer within 24 hours."
+        );
+      return { kind: "extend", seconds: by };
+    }
     if (/^(?:stop|cancel|clear) (?:the |my )?timer$/.test(q))
       return { kind: "timer", seconds: null };
     if (/^(?:how much time(?: is)? left|time left|timer status|check timer|how much longer)$/.test(
       q
     ))
       return answer(
-        timer_ends_at ? "Timer: " + clock(timer_ends_at, now) : "No timer is running."
+        held ? "Timer paused with " + durationLabel(held) + " left." : timer_ends_at ? remaining ? "Timer has " + durationLabel(remaining) + " left." : "Time's up. Check your food." : "No timer is running."
       );
     if (/^(?:start|set)(?: a| the)? timer$/.test(q) && s.timer_minutes)
       return { kind: "timer", seconds: s.timer_minutes * 60 };

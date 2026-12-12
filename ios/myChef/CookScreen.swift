@@ -21,6 +21,7 @@ struct CookScreen: View {
   @State private var alertTime: Int64?
   @State private var confirmTimer = false
   @State private var nextDuration: Int?
+  @State private var readReplacement = false
   @State private var loadedPath: String?
   @FocusState private var focus: Bool
   var path: String { loadedPath ?? ((store.plan?.path ?? "") + "/cooking/" + entry.id) }
@@ -79,10 +80,12 @@ struct CookScreen: View {
         }
       }
       .confirmationDialog(
-        "Replace the running timer?", isPresented: $confirmTimer, titleVisibility: .visible
+        "Replace the current timer?", isPresented: $confirmTimer, titleVisibility: .visible
       ) {
         Button("Replace timer") {
-          if let c = session, let nextDuration { start(c, nextDuration, replace: true) }
+          if let c = session, let nextDuration {
+            start(c, nextDuration, replace: true, aloud: readReplacement)
+          }
         }
       }
   }
@@ -112,11 +115,16 @@ struct CookScreen: View {
       }
     }
   }
-  private func advance(_ c: Cooking, step: Int, end: Date?, read: Bool = false) {
+  private func advance(
+    _ c: Cooking, step: Int, end: Date?, held: Int? = nil, read: Bool = false,
+    announce: Bool = false
+  ) {
+    speech.stop()
     let when = end.map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) }
     let fields: [String: Any] = [
       "revision": c.progress.revision ?? 0, "step": step, "completed": false,
-      "timer_ends_at": when as Any? ?? NSNull(), "version": c.version,
+      "timer_ends_at": when as Any? ?? NSNull(), "timer_paused_seconds": held as Any? ?? NSNull(),
+      "version": c.version,
     ]
     update {
       let next: Cooking = try await store.request(path, method: "PATCH", fields: fields)
@@ -126,25 +134,47 @@ struct CookScreen: View {
         pendingAlert = false
       }
       if read, let instruction = next.currentStep?.instruction { speech.read(instruction) }
+      if next.progress.timerEndsAt != c.progress.timerEndsAt
+        || next.progress.timerPausedSeconds != c.progress.timerPausedSeconds
+      {
+        if let held = next.progress.timerPausedSeconds {
+          response = "Timer paused with " + KitchenFormat.durationLabel(held) + " left."
+        } else if let end = next.progress.deadline {
+          let seconds = max(0, Int(end.timeIntervalSinceNow.rounded(.up)))
+          response =
+            seconds > 0
+            ? "Timer set for " + KitchenFormat.durationLabel(seconds) + "."
+            : "Time's up. Check your food."
+        } else {
+          response = "Timer cleared."
+        }
+        if (announce || readSteps) && scene == .active { speech.read(response) }
+      }
       try await store.refresh()
     }
   }
   private func move(_ c: Cooking, _ step: Int, aloud: Bool = false) {
     response = ""
     speech.stop()
-    advance(c, step: step, end: c.progress.deadline, read: aloud || readSteps)
+    advance(
+      c, step: step, end: c.progress.deadline, held: c.progress.timerPausedSeconds,
+      read: aloud || readSteps)
   }
-  private func start(_ c: Cooking, _ duration: Int, replace: Bool = false) {
+  private func start(_ c: Cooking, _ duration: Int, replace: Bool = false, aloud: Bool = false) {
     guard duration > 0 && duration <= 86400 else {
       store.failure = "Choose a time between one second and 24 hours."
       return
     }
-    if !replace, let end = c.progress.deadline, end > Date.now {
+    if !replace,
+      c.progress.timerPausedSeconds != nil || (c.progress.deadline?.timeIntervalSinceNow ?? 0) > 0
+    {
       nextDuration = duration
+      readReplacement = aloud
       confirmTimer = true
       return
     }
-    advance(c, step: c.progress.step, end: Date.now.addingTimeInterval(Double(duration)))
+    advance(
+      c, step: c.progress.step, end: Date.now.addingTimeInterval(Double(duration)), announce: aloud)
   }
   private func ask(_ c: Cooking, _ value: String, aloud: Bool = false) {
     guard !store.busy, !value.trimmed.isEmpty else { return }
@@ -154,14 +184,31 @@ struct CookScreen: View {
     Task {
       do {
         let action = try await store.command(value, session: c)
-        guard !Task.isCancelled, session?.progress == c.progress else { return }
+        guard !Task.isCancelled, !reviewing, scene == .active, session?.progress == c.progress
+        else { return }
         switch action.kind {
         case "timer":
           response = ""
           if let duration = action.seconds {
-            start(c, duration)
+            start(c, duration, aloud: aloud)
           } else {
-            advance(c, step: c.progress.step, end: nil)
+            advance(c, step: c.progress.step, end: nil, announce: aloud)
+          }
+        case "pause":
+          if let remaining = action.seconds {
+            advance(c, step: c.progress.step, end: nil, held: remaining, announce: aloud)
+          }
+        case "resume":
+          if let remaining = action.seconds { start(c, remaining, replace: true, aloud: aloud) }
+        case "extend":
+          if let more = action.seconds {
+            if let held = c.progress.timerPausedSeconds {
+              advance(c, step: c.progress.step, end: nil, held: held + more, announce: aloud)
+            } else if let until = c.progress.deadline {
+              advance(
+                c, step: c.progress.step, end: until.addingTimeInterval(Double(more)),
+                announce: aloud)
+            }
           }
         case "step": if let step = action.step { move(c, step, aloud: aloud) }
         default:
@@ -198,7 +245,7 @@ struct CookScreen: View {
       if let current = c.currentStep {
         directions(c, current)
       }
-      if c.progress.deadline != nil { timer(c) }
+      if c.progress.deadline != nil || c.progress.timerPausedSeconds != nil { timer(c) }
       if !response.isEmpty { Callout(text: response, symbol: "bubble.left") }
       controls(c)
       if !c.usage.isEmpty {
@@ -290,6 +337,16 @@ struct CookScreen: View {
   }
   private func timer(_ c: Cooking) -> some View {
     VStack(spacing: 12) {
+      if let held = c.progress.timerPausedSeconds {
+        Label(
+          "Paused with " + KitchenFormat.durationLabel(held) + " left", systemImage: "pause.circle"
+        ).font(.headline)
+        HStack {
+          Button("Resume timer") { ask(c, "resume timer") }.buttonStyle(.chef(.pine, compact: true))
+          Button("Clear") { advance(c, step: c.progress.step, end: nil) }.buttonStyle(
+            .chef(.soft, compact: true))
+        }.disabled(store.busy)
+      }
       if let end = c.progress.deadline {
         HStack {
           TimelineView(.periodic(from: .now, by: 1)) { tick in
@@ -301,8 +358,12 @@ struct CookScreen: View {
             advance(c, step: c.progress.step, end: nil)
           }.buttonStyle(.chef(.soft, compact: true)).disabled(store.busy)
         }
+        if end > Date.now {
+          Button("Pause timer") { ask(c, "pause timer") }.buttonStyle(.chef(.soft, compact: true))
+            .disabled(store.busy)
+        }
         if pendingAlert {
-          Text("Alert set on this iPhone.").hint()
+          Text("Alert set on this iPhone. Changing the timer cancels this alert.").hint()
         } else if alertTime != c.progress.timerEndsAt {
           Button("Alert me outside myChef") {
             store.run {
@@ -312,6 +373,11 @@ struct CookScreen: View {
           }.disabled(store.busy)
           Text("Without an alert, check the timer in the app.").hint()
         }
+      }
+      if c.progress.timerPausedSeconds != nil
+        || (c.progress.deadline?.timeIntervalSinceNow ?? 0) > 0
+      {
+        Button("Add one minute") { ask(c, "add one minute to the timer") }.disabled(store.busy)
       }
     }.panel()
   }
@@ -339,7 +405,7 @@ struct CookScreen: View {
       }
       if let message = speech.message { Text(message).hint() }
       Text(
-        "Try \"how much rice?\", \"repeat\", \"tip\" or \"set a timer for five minutes\". Speak listens for one command on this iPhone."
+        "Try \"how much rice?\", \"what temperature?\", \"repeat\", \"set a timer for five minutes\" or \"pause my timer\". Speak listens for one command on this iPhone."
       ).hint()
       HStack {
         TextField("Type a command", text: $command).fieldBox().focused($focus).submitLabel(.send)

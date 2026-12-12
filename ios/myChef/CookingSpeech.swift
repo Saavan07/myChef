@@ -12,8 +12,8 @@ final class CookingSpeech {
   private var request: SFSpeechAudioBufferRecognitionRequest?
   private var recognition: SFSpeechRecognitionTask?
   private var timeout: Task<Void, Never>?
+  private var silence: Task<Void, Never>?
   private var sessionID = UUID()
-  private var partial = ""
   private(set) var listening = false
   var message: String?
   func read(_ text: String) {
@@ -29,12 +29,10 @@ final class CookingSpeech {
     sessionID = UUID()
     timeout?.cancel()
     timeout = nil
+    silence?.cancel()
+    silence = nil
     speaker.stopSpeaking(at: .immediate)
-    if let engine {
-      engine.stop()
-      engine.inputNode.removeTap(onBus: 0)
-    }
-    request?.endAudio()
+    endCapture()
     recognition?.cancel()
     recognizer = nil
     recognition = nil
@@ -46,6 +44,17 @@ final class CookingSpeech {
       try? audio.setCategory(.ambient)
     }
     listening = false
+  }
+  // Finish the input stream and allow recognition to finalize its transcript.
+  // Silence and timeouts never turn a partial command into a timer or step.
+  private func endCapture() {
+    if let engine {
+      engine.stop()
+      engine.inputNode.removeTap(onBus: 0)
+      self.engine = nil
+    }
+    request?.endAudio()
+    request = nil
   }
   private func authorization() async -> Bool {
     let allowed: SFSpeechRecognizerAuthorizationStatus = await withCheckedContinuation {
@@ -59,7 +68,7 @@ final class CookingSpeech {
     stop()
     message = nil
     guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
-      recognizer.supportsOnDeviceRecognition
+      recognizer.isAvailable, recognizer.supportsOnDeviceRecognition
     else {
       message = "On-device English speech isn't available. Type a command or use the step buttons."
       return
@@ -72,11 +81,10 @@ final class CookingSpeech {
     }
     guard id == sessionID, !Task.isCancelled else { return }
     self.recognizer = recognizer
-    partial = ""
     listening = true
     let audio = AVAudioSession.sharedInstance()
     do {
-      try audio.setCategory(.record, mode: .measurement, options: .duckOthers)
+      try audio.setCategory(.record, mode: .measurement)
       try audio.setActive(true)
       let capture = AVAudioEngine()
       let request = SFSpeechAudioBufferRecognitionRequest()
@@ -100,27 +108,35 @@ final class CookingSpeech {
         let final = value?.isFinal == true
         Task { @MainActor in
           guard let self, id == self.sessionID else { return }
-          if let text { self.partial = text }
+          self.silence?.cancel()
           if final || error != nil {
-            self.complete(id, send, failed: error != nil && !final)
+            self.complete(id, send, transcript: final ? text : nil)
+          } else if let text, !text.trimmed.isEmpty, self.engine != nil {
+            self.silence = Task { [weak self] in
+              do { try await Task.sleep(for: .seconds(2)) } catch { return }
+              guard let self, self.sessionID == id else { return }
+              self.endCapture()
+            }
           }
         }
       }
       timeout = Task { [weak self] in
-        try? await Task.sleep(for: .seconds(10))
-        guard !Task.isCancelled else { return }
-        self?.complete(id, send, failed: true)
+        do { try await Task.sleep(for: .seconds(10)) } catch { return }
+        guard self?.sessionID == id else { return }
+        self?.endCapture()
+        do { try await Task.sleep(for: .seconds(3)) } catch { return }
+        self?.complete(id, send, transcript: nil)
       }
     } catch {
       stop()
       message = "Couldn't start listening. Check your microphone or type your command."
     }
   }
-  private func complete(_ id: UUID, _ send: (String) -> Void, failed: Bool) {
+  private func complete(_ id: UUID, _ send: (String) -> Void, transcript: String?) {
     guard id == sessionID else { return }
-    let command = partial.trimmed
+    let command = transcript?.trimmed ?? ""
     stop()
-    if command.isEmpty || failed {
+    if command.isEmpty {
       message = "Couldn't hear a complete command. Tap Speak to retry or type below."
     } else {
       send(command)
