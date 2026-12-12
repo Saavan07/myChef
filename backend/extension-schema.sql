@@ -92,3 +92,24 @@ CREATE TABLE IF NOT EXISTS assistant_usage (
   PRIMARY KEY (user_id,day,model),
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS assistant_days (
+  day DATE NOT NULL,
+  simulated BOOLEAN NOT NULL,
+  attempts INT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (day,simulated)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS assistant_totals (
+  day DATE NOT NULL,
+  simulated BOOLEAN NOT NULL,
+  model VARCHAR(128) NOT NULL,
+  feature ENUM('swap','bowl') NOT NULL,
+  requests INT UNSIGNED NOT NULL DEFAULT 0,
+  measured INT UNSIGNED NOT NULL DEFAULT 0,
+  input_tokens BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  cached_tokens BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  output_tokens BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (day,simulated,model,feature),
+  FOREIGN KEY (day,simulated) REFERENCES assistant_days(day,simulated) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

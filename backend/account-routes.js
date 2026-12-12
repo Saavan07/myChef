@@ -192,6 +192,10 @@ function install(app, { readUser, recipes, mutate }) {
     const history = await journal.history(user, db, { complete: true });
     delete user.kitchen.helper_receipts;
     delete user.kitchen.imports;
+    const [usage] = await db.execute(
+      "SELECT DATE_FORMAT(day,'%Y-%m-%d') AS day,model,requests,measured,input_tokens,output_tokens FROM assistant_usage WHERE user_id=? ORDER BY day DESC, model",
+      [user.id],
+    );
     const [reviews] = await db.execute(
       "SELECT facility_id,rating,comment,created_at FROM reviews WHERE user_id=?",
       [user.id],
@@ -206,7 +210,7 @@ function install(app, { readUser, recipes, mutate }) {
     );
     res
       .attachment("mychef.json")
-      .json({ ...user, history, reviews, sent, replies });
+      .json({ ...user, history, reviews, sent, replies, usage });
   });
   app.delete(base, auth.limitAuthentication, async (req, res) => {
     const id = req.account.id;

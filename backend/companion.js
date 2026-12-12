@@ -77,7 +77,7 @@ function install(app, { readUser, recipes, mutate, assistant = provider }) {
       const selected = await assistant.compose(
         context,
         request,
-        await reserve(user.id),
+        await reserve(user.id, "bowl", assistant !== provider),
       );
       if (!selected?.possible)
         throw new d.InputError(

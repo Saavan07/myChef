@@ -48,7 +48,7 @@ function installAssistantRoutes(
       const intent = await connection.interpret(
         a.context(user, plan, all, input.local_date),
         input.messages,
-        await require("./usage").reserve(id),
+        await require("./usage").reserve(id, "swap", connection !== provider),
       );
       const result = await mutate(id, ["meal_plans"], async (latest, db) =>
         a.apply(

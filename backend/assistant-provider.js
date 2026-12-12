@@ -38,7 +38,8 @@ Consider earlier turns only to resolve the current request or a clarification. A
 For clarify/unsupported, give a short, useful question or explanation in question. For swap, question is empty. Do not use em dashes.`;
 
 function configured() {
-  return Boolean(process.env.OPENAI_API_KEY?.trim());
+  const { user, service } = require("./usage").limits();
+  return user > 0 && service > 0 && Boolean(process.env.OPENAI_API_KEY?.trim());
 }
 
 async function interpret(
@@ -57,6 +58,12 @@ async function interpret(
       "The meal assistant is not connected yet. You can still use the dinner swap controls.",
       503,
     );
+  const input = JSON.stringify({ context, conversation: messages });
+  if (Buffer.byteLength(input, "utf8") > 32768)
+    throw new InputError(
+      "This kitchen is too large for an AI request. Use the local helper to keep your full settings.",
+      422,
+    );
   let response;
   try {
     response = await fetchImpl("https://api.openai.com/v1/responses", {
@@ -73,7 +80,7 @@ async function interpret(
         input: [
           {
             role: "user",
-            content: JSON.stringify({ context, conversation: messages }),
+            content: input,
           },
         ],
         text: {
