@@ -72,6 +72,8 @@ if (watch) {
     "backend/market.js",
     "backend/recipe-studio.js",
     "backend/meal-domain.js",
+    "backend/kitchen-core.js",
+    "backend/kitchen-domain.js",
   ])
     hash.update(await readFile(path));
   await writeFile(

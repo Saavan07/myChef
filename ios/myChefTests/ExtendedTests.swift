@@ -1,0 +1,152 @@
+import ImageIO
+import UIKit
+import XCTest
+
+@testable import myChef
+
+@MainActor final class ExtendedTests: XCTestCase {
+  private var root: URL!
+  private var store: KitchenStore!
+  private let day = "2026-12-14"
+  override func setUp() async throws {
+    root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    store = KitchenStore(storage: Sandbox(root: root), server: ConnectedKitchen(server: nil))
+    await store.start()
+    XCTAssertNil(store.failure)
+  }
+  override func tearDown() async throws {
+    if FileManager.default.fileExists(atPath: root.path) {
+      try FileManager.default.removeItem(at: root)
+    }
+    store = nil
+  }
+  private func prepare() async throws -> Plan {
+    try await store.write(
+      "/price-book",
+      fields: [
+        "name": "rice", "unit": "cup", "store": "Market", "quantity": 3, "cents": 500,
+        "stock": "available",
+      ])
+    let p: Plan = try await store.request(
+      "/meal-plan/generate", method: "POST",
+      fields: [
+        "start_date": day, "days": 3, "servings": 2, "leftovers": true, "recipe_id": "d1",
+        "max_minutes": 35, "store": "Market", "goal": "pantry", "budget_cents": 1100,
+      ])
+    try await store.refresh(p.id)
+    return p
+  }
+  func testActualPurchasesOnlyOnceAndReplanning() async throws {
+    let p = try await prepare()
+    let k = try XCTUnwrap(store.kitchen)
+    let list = try XCTUnwrap(k.list)
+    XCTAssertEqual(list.estimate?.recorded, 1)
+    let rice = try XCTUnwrap(list.shoppingListItems.first { $0.name == "rice" })
+    XCTAssertEqual(rice.source, "recorded")
+    try await store.write(
+      p.path + "/shopping-list", method: "PATCH",
+      fields: ["version": p.version, "key": rice.key, "checked": true])
+    let payload: [String: Any] = [
+      "version": 1, "operation_id": UUID().uuidString.lowercased(),
+      "pantry_revision": k.pantryRevision, "items": [["key": rice.key, "quantity": 3]],
+    ]
+    try await store.write(p.path + "/purchases", fields: payload)
+    try await store.write(p.path + "/purchases", fields: payload)
+    try await store.refresh()
+    XCTAssertEqual(store.plan?.purchases?.count, 1)
+    XCTAssertEqual(store.kitchen?.pantry.first?.quantity, 3)
+    let answer: Suggestion = try await store.request(
+      "/companion", method: "POST",
+      fields: [
+        "message": "Swap Monday for something quicker using spinach", "local_date": day,
+        "plan_id": p.id,
+      ])
+    XCTAssertEqual(answer.action, "swap")
+    let dish = try XCTUnwrap(answer.recipes.first)
+    XCTAssertEqual(store.plan?.entries[0].recipeId, "d1")
+    try await store.write(
+      p.path + "/swap",
+      fields: ["version": p.version, "entry_id": p.entries[0].id, "new_recipe_id": dish.id])
+    try await store.refresh()
+    XCTAssertEqual(store.plan?.entries[1].recipeId, dish.id)
+    XCTAssertEqual(store.plan?.entries[0].recipeId, dish.id)
+    try await store.write(
+      p.path, method: "PATCH",
+      fields: ["version": 2, "action": "lock", "locked": true, "entry_id": p.entries[0].id])
+    try await store.write(p.path, method: "PATCH", fields: ["version": 3, "action": "replan"])
+    try await store.refresh()
+    XCTAssertEqual(store.plan?.entries[0].recipeId, dish.id)
+    XCTAssertEqual(store.plan?.entries[1].recipeId, dish.id)
+    XCTAssertTrue(store.plan?.entries[0].locked == true)
+  }
+  func testDietChangeClosesShoppingAndCooking() async throws {
+    let plan = try await prepare()
+    try await store.write(
+      "/preferences", fields: ["dietary_preferences": [], "dietary_restrictions": ["rice"]])
+    try await store.refresh()
+    XCTAssertFalse(try XCTUnwrap(store.kitchen?.list?.warnings).isEmpty)
+    XCTAssertTrue(store.kitchen?.list?.shoppingListItems.isEmpty == true)
+    do {
+      let _: Cooking = try await store.request(plan.path + "/cooking/" + plan.entries[0].id)
+      XCTFail("Excluded dinner started")
+    } catch { XCTAssertEqual((error as? KitchenError)?.status, 422) }
+  }
+  func testJournalPhotoArchiveReplayAndDeletion() async throws {
+    let p = try await prepare()
+    let path = p.path + "/cooking/" + p.entries[0].id
+    let c: Cooking = try await store.request(path)
+    let used = c.usage.map { ["key": $0.key!, "quantity": $0.quantity] as [String: Any] }
+    try await store.write(
+      path + "/finish",
+      fields: [
+        "version": p.version, "used_ingredients": used, "pantry_revision": c.pantryRevision,
+        "feedback": ["actual_minutes": 21, "portions": "about_right", "notes": "Added lime."],
+      ])
+    try await store.refresh()
+    let meal = try XCTUnwrap(store.kitchen?.history.first)
+    let original = try XCTUnwrap(FoodImage.image(named: c.recipe.image)?.pngData())
+    let jpeg = try PhotoProcessor.jpeg(original)
+    XCTAssertTrue(jpeg.starts(with: [0xff, 0xd8]))
+    try await store.photo(jpeg, for: meal)
+    let first = try XCTUnwrap(store.kitchen?.history.first?.photo)
+    try await store.photo(jpeg, for: meal)
+    let second = try XCTUnwrap(store.kitchen?.history.first?.photo)
+    XCTAssertNotEqual(first, second)
+    let prior = try await store.device.image(first)
+    XCTAssertNil(prior)
+    try await store.write(p.path, method: "DELETE", fields: ["version": 2])
+    try await store.refresh()
+    let archived = try XCTUnwrap(store.kitchen?.history.first)
+    XCTAssertNil(archived.planId)
+    XCTAssertEqual(archived.feedback.actualMinutes, 21)
+    XCTAssertEqual(archived.photo, second)
+    let data = try await store.device.image(second)
+    XCTAssertEqual(data, jpeg)
+    let copy: Plan = try await store.request(
+      "/history/" + meal.id + "/again", method: "POST",
+      fields: ["start_date": day, "local_date": day, "servings": 4, "max_minutes": 45])
+    XCTAssertEqual(copy.entries.first?.recipeId, meal.recipeId)
+    XCTAssertEqual(copy.entries.first?.servings, 4)
+    try await store.write("/history/" + meal.id, method: "DELETE")
+    try await store.refresh()
+    XCTAssertTrue(store.kitchen?.history.isEmpty == true)
+    let removed = try await store.device.image(second)
+    XCTAssertNil(removed)
+  }
+  func testFailsClosedOnUnreadableState() async throws {
+    let bad = Data("{\"schema\":999}".utf8)
+    try Sandbox(root: root).write(bad, to: "kitchen.json")
+    do {
+      try await store.write("/favorites/n01")
+      XCTFail("Unexpected write")
+    } catch {}
+    XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("kitchen.json")), bad)
+  }
+  func testNonLocalAddressesRejected() async throws {
+    let connected = ConnectedKitchen(server: URL(string: "https://mychef.invalid"))
+    do {
+      _ = try await connected.perform("//another.invalid")
+      XCTFail("Accepted host change")
+    } catch { XCTAssertTrue(error is KitchenError) }
+  }
+}

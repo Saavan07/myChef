@@ -159,29 +159,7 @@ function validateIntent(value) {
   return value;
 }
 
-function shopping(user, plan, all) {
-  const warnings = k
-    .remainingEntries(plan)
-    .filter(
-      (e) =>
-        e.kind === "cook" &&
-        !d.eligible(
-          all.find((r) => r.id === e.recipe_id) || { ingredients: [] },
-          user,
-          plan.max_minutes,
-        ),
-    )
-    .map(
-      (e) =>
-        `${e.date}: this saved dinner no longer matches your settings. Swap it before using this list.`,
-    );
-  return {
-    ...(warnings.length
-      ? { shopping_list_items: [], already_have_items: [] }
-      : d.shoppingList(plan, all, user.pantry, user.shopping_list_items)),
-    warnings,
-  };
-}
+const { shopping } = require("./kitchen-core");
 
 function apply(user, plan, all, input, rawIntent, expectedRevision) {
   const previous = replay(plan, input);

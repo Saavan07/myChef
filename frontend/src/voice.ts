@@ -1,31 +1,76 @@
 import { clock, measure, type Cooking } from "./model";
+
 export type VoiceAction =
   | { kind: "answer"; text: string }
   | { kind: "step"; step: number }
   | { kind: "timer"; seconds: number | null };
-const words = [
-  "zero",
-  "one",
-  "two",
-  "three",
-  "four",
-  "five",
-  "six",
-  "seven",
-  "eight",
-  "nine",
-  "ten",
-  "eleven",
-  "twelve",
-  "thirteen",
-  "fourteen",
-  "fifteen",
-  "sixteen",
-  "seventeen",
-  "eighteen",
-  "nineteen",
-  "twenty",
-];
+
+const words =
+  "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(
+    " ",
+  );
+const tens = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
+
+function numeric(phrase: string): number {
+  if (/^(?:\d{1,5}(?:\.\d{1,3})?|\.\d{1,3})$/.test(phrase))
+    return Number(phrase);
+  if (phrase === "a" || phrase === "an") return 1;
+  if (["half", "half a", "half an"].includes(phrase)) return 0.5;
+  if (phrase.endsWith(" and a half")) {
+    const base = numeric(phrase.slice(0, -11));
+    return Number.isInteger(base) && base > 0 ? base + 0.5 : NaN;
+  }
+  const small = words.indexOf(phrase);
+  if (small >= 0) return small;
+  const parts = phrase.split(" ");
+  const place = tens.indexOf(parts[0]);
+  const ones = parts.length === 2 ? words.indexOf(parts[1]) : 0;
+  if (place >= 0 && parts.length < 3 && ones >= 0 && ones < 10)
+    return (place + 2) * 10 + ones;
+  return NaN;
+}
+
+// Parse the entire request. Never start a shorter timer from part of an
+// unrecognized command, or turn a decimal like 1.5 minutes into 15 minutes.
+function duration(request: string): number | null {
+  let rest = request
+    .replace(
+      /^(?:start|set) (?:me )?(?:(?:a |the )?timer (?:for |to )?|a (?=[\d\w]+[ -]))?/,
+      "",
+    )
+    .replace(/^timer (?:for )?/, "")
+    .replace(/ timer$/, "")
+    .replace(/\b(an|a) (half (?:hour|minute))\b/, "$2")
+    .replace(/([a-z0-9])-([a-z])/g, "$1 $2")
+    .replace(/(\d)([hms])/g, "$1 $2")
+    .replace(/^([a-z0-9 ]+) (minute|hour)s? and a half$/, "$1 and a half $2s");
+  let last = 86400,
+    seconds = 0;
+  for (let i = 0; i < 3 && rest.length; i++) {
+    const match = rest.match(
+      /^([\w. ]{1,34}?) (hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)(?: (?:and )?|$)/,
+    );
+    if (!match) return null;
+    const n = numeric(match[1]);
+    const factor = match[2][0] === "h" ? 3600 : match[2][0] === "m" ? 60 : 1;
+    if (!Number.isFinite(n) || n < 0 || factor >= last) return null;
+    seconds += n * factor;
+    last = factor;
+    rest = rest.slice(match[0].length);
+  }
+  return !rest && seconds >= 1 && seconds <= 86400 && Number.isInteger(seconds)
+    ? seconds
+    : null;
+}
+function ingredientLabel(s: string) {
+  return s
+    .replace(/\b(tomato|potato)es$/, "$1")
+    .replace(
+      /\b(chickpea|egg|carrot|bean|onion|avocado|breast|cucumber|pepper|tortilla|shell|seed|mushroom|banana|noodle|lentil)s$/,
+      "$1",
+    );
+}
+
 export function interpretCooking(
   text: string,
   data: Cooking,
@@ -34,12 +79,18 @@ export function interpretCooking(
   const q = text
     .toLowerCase()
     .trim()
-    .replace(/[.,?!]/g, "")
-    .replace(/\s+/g, " ");
+    .replace(/[?!.,]+$/g, "")
+    .replace(/,\s+/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^please /, "")
+    .replace(/ please$/, "");
   const answer = (text: string): VoiceAction => ({ kind: "answer", text });
   const { step, timer_ends_at } = data.progress;
   const s = data.recipe.steps[step];
-  if (/^(?:next|next step|continue|go forward)$/.test(q))
+  if (!s) return answer("Reopen this dinner to reload its current step.");
+  if (
+    /^(?:next|next step|continue|go forward|go to (?:the )?next step)$/.test(q)
+  )
     return step + 1 < data.recipe.steps.length
       ? { kind: "step", step: step + 1 }
       : answer(
@@ -49,18 +100,42 @@ export function interpretCooking(
     return step
       ? { kind: "step", step: step - 1 }
       : answer("You're on the first step.");
+  const jump = q.match(/^(?:go to|jump to|read) step (\w+)$/);
+  if (jump) {
+    const index = numeric(jump[1]) - 1;
+    if (Number.isInteger(index) && data.recipe.steps[index])
+      return q.startsWith("read ")
+        ? answer(data.recipe.steps[index].instruction)
+        : { kind: "step", step: index };
+    return answer(
+      "There are " + data.recipe.steps.length + " steps in this recipe.",
+    );
+  }
+  if (/^(?:where am i|what step(?: am i on)?|current step)$/.test(q))
+    return answer(
+      "Step " +
+        (step + 1) +
+        " of " +
+        data.recipe.steps.length +
+        ". " +
+        s.instruction,
+    );
   if (
-    /^(?:repeat|read|read it|read step|read this step|repeat step|what do i do|what's next)$/.test(
+    /^(?:repeat|read|read it|read step|read this step|repeat step|repeat that|what do i do)$/.test(
       q,
     )
   )
     return answer(s.instruction);
-  if (/^(?:tip|any tips|help me)$/.test(q))
+  if (/^(?:what's next|what is next|read the next step)$/.test(q))
+    return answer(
+      data.recipe.steps[step + 1]?.instruction ?? "You're on the last step.",
+    );
+  if (/^(?:tip|tips|any tips|help me)$/.test(q))
     return answer(s.tip || "No extra tip for this step. " + s.instruction);
-  if (/^(?:stop|cancel|clear) (?:the )?timer$/.test(q))
+  if (/^(?:stop|cancel|clear) (?:the |my )?timer$/.test(q))
     return { kind: "timer", seconds: null };
   if (
-    /^(?:how much time(?: is)? left|time left|timer status|check timer)$/.test(
+    /^(?:how much time(?: is)? left|time left|timer status|check timer|how much longer)$/.test(
       q,
     )
   )
@@ -71,40 +146,84 @@ export function interpretCooking(
     );
   if (/^(?:start|set)(?: a| the)? timer$/.test(q) && s.timer_minutes)
     return { kind: "timer", seconds: s.timer_minutes * 60 };
-  const timer = q.match(
-    /^(?:set|start)(?: a| the)?(?: timer(?: for)?)? (\d{1,3}|[a-z]+)(?:-| )(minutes?|mins?|seconds?|secs?)(?: timer)?$/,
-  );
-  if (timer) {
-    const n = Number(timer[1]) || words.indexOf(timer[1]);
-    const seconds = n * (timer[2].startsWith("m") ? 60 : 1);
-    if (seconds > 0 && seconds <= 86400) return { kind: "timer", seconds };
+  if (/^(?:start|set|timer)\b/.test(q)) {
+    const seconds = duration(q);
+    if (seconds) return { kind: "timer", seconds };
+    return answer(
+      'I couldn\'t set that timer. Try "set a timer for 2 minutes and 30 seconds". Use one second to 24 hours.',
+    );
   }
   if (
-    /^(?:how many servings|how many portions|how many people|servings)$/.test(q)
+    /^(?:how many servings|how many portions|how many people|servings|how many does this serve)$/.test(
+      q,
+    )
   )
-    return answer("This batch makes " + data.entry.servings + " servings.");
-  if (/^(?:read ingredients|ingredients|what do i need)$/.test(q))
+    return answer(
+      "This batch makes " +
+        data.entry.servings +
+        (data.entry.servings === 1 ? " serving." : " servings."),
+    );
+  if (
+    /^(?:read ingredients|read the ingredients|ingredients|what do i need|what are the ingredients)$/.test(
+      q,
+    )
+  )
     return answer(
       data.usage.map((i) => measure(i) + " " + i.name).join(", ") ||
         "Use your reserved leftover portion.",
     );
-  if (/^(how much|how many|amount of) /.test(q)) {
-    const query = q
-      .replace(/^(how much|how many|amount of) /, "")
-      .replace(/ (do i need|should i use|do i use)$/, "");
-    const item = data.usage.find(
-      (x) => query === x.name || query === x.name + "s",
+  if (
+    /^(?:what (?:did i|did we) (?:substitute|swap|change)|substitutions?|replacements?|what changed)$/.test(
+      q,
+    )
+  ) {
+    const change = data.recipe.substitution;
+    return answer(
+      change
+        ? "This version uses " +
+            change.to +
+            " in place of " +
+            change.from +
+            ". Follow the updated ingredients and method."
+        : "No ingredient swap is recorded for this recipe.",
     );
+  }
+  if (/^(how much|how many|amount of) /.test(q)) {
+    const query = ingredientLabel(
+      q
+        .replace(/^(how much|how many|amount of) /, "")
+        .replace(/^(?:of )?(?:the )?/, "")
+        .replace(
+          /^(?:cups?|tablespoons?|teaspoons?|cloves?|ounces?|grams?) of /,
+          "",
+        )
+        .replace(
+          / (do i need|should i use|do i use|should i add|do i add|is there|for this batch)$/,
+          "",
+        ),
+    );
+    const exact = data.usage.find((x) => query === ingredientLabel(x.name));
+    const matches = data.usage.filter(
+      (x) =>
+        query.length >= 3 &&
+        (" " + ingredientLabel(x.name) + " ").includes(" " + query + " "),
+    );
+    const item = exact ?? (matches.length === 1 ? matches[0] : undefined);
     if (item)
       return answer(measure(item) + " " + item.name + " for this batch.");
     return answer(
-      "I couldn't match that ingredient in this batch. Ask me to read ingredients.",
+      matches.length > 1
+        ? "More than one ingredient matches. Ask for " +
+            matches.map((i) => i.name).join(" or ") +
+            "."
+        : "I couldn't match that ingredient in this batch. Ask me to read ingredients.",
     );
   }
   return answer(
     "Try next step, repeat, ingredients, how much rice, or set a timer for five minutes.",
   );
 }
+
 export type Recognition = {
   lang: string;
   continuous: boolean;

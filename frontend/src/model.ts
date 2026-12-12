@@ -296,8 +296,27 @@ export const money = (cents?: number | null) =>
   cents == null ? "No price" : "$" + (cents / 100).toFixed(2);
 export const amount = (n: number) => Number(n.toFixed(3)).toString();
 export const unit = (s: string) => (s === "count" ? "" : s);
+export function kitchenNumber(value: number, measureUnit: string) {
+  if (["cup", "tbsp", "tsp", "count"].includes(measureUnit)) {
+    const whole = Math.floor(value);
+    for (const denominator of [2, 3, 4, 8]) {
+      const numerator = Math.round((value - whole) * denominator);
+      if (
+        numerator > 0 &&
+        numerator < denominator &&
+        Math.abs(value - whole - numerator / denominator) < 0.000001
+      )
+        return (whole ? whole + " " : "") + numerator + "/" + denominator;
+    }
+  }
+  return value > 0 && value < 0.001
+    ? Number(value.toFixed(6)).toString()
+    : amount(value);
+}
 export function measure(i: Ingredient, multiplier = 1) {
-  return [amount(i.quantity * multiplier), unit(i.unit)]
+  const value = i.quantity * multiplier;
+  const plural = value > 1 && ["cup", "slice", "clove", "can"].includes(i.unit);
+  return [kitchenNumber(value, i.unit), unit(i.unit) + (plural ? "s" : "")]
     .filter(Boolean)
     .join(" ");
 }

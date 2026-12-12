@@ -8,26 +8,9 @@ const k = require("./kitchen-domain");
 const m = require("./market");
 const s = require("./recipe-studio");
 const j = require("./journal");
-const { shopping } = require("./assistant-domain");
+const { shop, catalog, snapshot } = require("./kitchen-core");
 const { feed } = require("./circle-routes");
 const provider = require("./assistant-provider");
-
-function shop(plan, user, all) {
-  const list = shopping(user, plan, all);
-  const prices = user.kitchen.prices;
-  const stores = [...new Set(prices.map((i) => i.store))];
-  const active = m.quote(list.shopping_list_items, prices, plan.store);
-  const comparisons = stores.map((store) => {
-    const { items, ...summary } = m.quote(
-      list.shopping_list_items,
-      prices,
-      store,
-    );
-    return summary;
-  });
-  const { items, ...estimate } = active;
-  return { ...list, shopping_list_items: items, comparisons, estimate };
-}
 
 async function photo(bytes) {
   if (
@@ -64,49 +47,13 @@ function install(app, { readUser, recipes, mutate, assistant = provider }) {
   const base = "/users/:userId";
   app.get("/catalog", async (_req, res) => {
     const all = await recipes();
-    const guest = { pantry: [], favorites: [], kitchen: { prices: [] } };
-    res.json({
-      recipes: all.map((r) => m.explain(r, guest)),
-      options: s.options,
-      cuisines: [...Object.keys(m.cuisines), "Everyday"],
-      units: Object.keys(d.units),
-    });
+    res.json(catalog(all));
   });
   app.get(base + "/kitchen", async (req, res) => {
     const db = getPool();
     const user = await readUser(req.account.id, db);
     const all = await recipes(db, user);
-    const plans = user.meal_plans.filter((p) => p.entries);
-    const plan = plans.find((p) => p.id === req.query.plan) || plans.at(-1);
     const events = await j.history(user, db);
-    const prices = user.kitchen.prices;
-    const eligible = m.ranked(
-      all.filter((r) => d.eligible(r, user)),
-      user,
-      {
-        servings: plan?.servings || 1,
-        goal: plan?.goal || "balanced",
-        recent: events.map((r) => r.recipe_id),
-        cuisines: plan?.cuisines,
-        store: plan?.store,
-      },
-    );
-    let list = null;
-    if (plan) {
-      try {
-        d.preferences(user, all);
-        list = shop(plan, user, all);
-      } catch (error) {
-        if (!(error instanceof d.InputError)) throw error;
-        list = {
-          warnings: [error.message],
-          already_have_items: [],
-          shopping_list_items: [],
-          comparisons: [],
-          estimate: null,
-        };
-      }
-    }
     const [usage] = await db.execute(
       "SELECT model,SUM(requests) AS requests,SUM(measured) AS measured,SUM(input_tokens) AS input_tokens,SUM(output_tokens) AS output_tokens FROM assistant_usage WHERE user_id=? AND day>=DATE_SUB(UTC_DATE(),INTERVAL 29 DAY) GROUP BY model",
       [user.id],
@@ -114,58 +61,21 @@ function install(app, { readUser, recipes, mutate, assistant = provider }) {
     const circle = req.account.guest
       ? { people: [], items: [] }
       : await feed(user.id);
-    const shared = new Set(
-      circle.items.flatMap((x) =>
-        x.body.recipe_id ? [x.body.recipe_id] : x.body.plan?.recipe_ids || [],
-      ),
+    res.json(
+      snapshot(user, all, events, req.query.plan, {
+        circle,
+        guest: req.account.guest,
+        usage: usage.map((row) => ({
+          model: row.model,
+          requests: Number(row.requests),
+          measured: Number(row.measured),
+          input_tokens: Number(row.input_tokens),
+          output_tokens: Number(row.output_tokens),
+        })),
+        assistant: !req.account.guest && assistant.configured(),
+        stores: !req.account.guest && Boolean(process.env.GOOGLE_MAPS_API_KEY),
+      }),
     );
-    for (const id of shared)
-      if (!all.some((r) => r.id === id))
-        all.push({ ...s.resolve(id, all), shared_only: true });
-    res.json({
-      user_id: user.id,
-      username: user.username,
-      guest: req.account.guest,
-      dietary_preferences: user.dietary_preferences,
-      dietary_restrictions: user.dietary_restrictions,
-      ...k.pantryResult(user),
-      favorites: user.favorites,
-      manual: user.shopping_list_items,
-      prices,
-      recipes: all.map((r) =>
-        m.explain(r, user, plan?.servings || 1, plan?.store),
-      ),
-      variants: s
-        .variants(all)
-        .filter((r) => d.eligible(r, user))
-        .map((r) => m.explain(r, user, plan?.servings || 1, plan?.store)),
-      recommendations: eligible
-        .slice(0, 10)
-        .map((x) => ({ id: x.recipe.id, reasons: x.reasons })),
-      plans: plans.map((p) => ({
-        id: p.id,
-        start_date: p.start_date,
-        servings: p.servings,
-        count: p.entries.length,
-        completed: Object.keys(p.completions || {}).length,
-      })),
-      legacy: user.meal_plans
-        .filter((p) => !p.entries)
-        .map((p) => ({ id: p.id, count: p.recipe_ids?.length || 0 })),
-      plan: plan || null,
-      list,
-      history: events,
-      circle,
-      usage: usage.map((row) => ({
-        model: row.model,
-        requests: Number(row.requests),
-        measured: Number(row.measured),
-        input_tokens: Number(row.input_tokens),
-        output_tokens: Number(row.output_tokens),
-      })),
-      assistant: !req.account.guest && assistant.configured(),
-      stores: !req.account.guest && Boolean(process.env.GOOGLE_MAPS_API_KEY),
-    });
   });
   app.get(base + "/history", async (req, res) =>
     res.json(await j.history(await readUser(req.account.id), getPool())),

@@ -157,7 +157,7 @@ await withBrowser(async (client) => {
     await layout("cooking");
     await field("Cooking command").fill("How much rice do I need?");
     await sheet("Ask cooking companion");
-    await text(/2 cup rice for this batch/);
+    await text(/2 cups rice for this batch/);
     await field("Timer minutes").fill("4");
     await sheet("Start");
     await button("Clear timer", dialog).waitFor();

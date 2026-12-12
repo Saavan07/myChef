@@ -7,6 +7,8 @@ const k = require("./kitchen-domain");
 const m = require("./market");
 const studio = require("./recipe-studio");
 const journal = require("./journal");
+const core = require("./kitchen-core");
+const { cooking } = core;
 const fields = [
   "kitchen",
   "dietary_preferences",
@@ -162,19 +164,7 @@ function installUserRoutes(app, { assistant } = {}) {
     res.json(recipe);
   });
   app.get("/dietary-options", async (_req, res) =>
-    res.json({
-      diets: d.diets,
-      exclusions: [
-        ...new Set([
-          ...Object.keys(d.exclusionGroups),
-          ...Object.keys(d.families),
-          ...Object.keys(require("./foods.json")),
-          ...(await recipes()).flatMap((r) =>
-            r.ingredients.map((i) => i.name).filter(Boolean),
-          ),
-        ]),
-      ].sort(),
-    }),
+    res.json(core.dietaryOptions(await recipes())),
   );
   app.get("/users/:userId/preferences", async (req, res) => {
     const user = await readUser(req.account.id);
@@ -356,32 +346,13 @@ function installUserRoutes(app, { assistant } = {}) {
     res.json(
       await mutate(req.account.id, ["meal_plans"], async (user, db) => {
         const plan = d.planFrom(user, req.params.planId);
-        d.checkVersion(plan, req.body?.version);
-        if (req.body.action === "servings") {
-          if (k.hasCompletions(plan))
-            throw new d.InputError(
-              "Portions are fixed after cooking starts. Create a new plan for a different number of people.",
-              409,
-            );
-          plan.servings = d.number(req.body.servings, "People", 1, 8, true);
-        } else if (req.body.action === "lock") {
-          const entry = plan.entries.find(
-            (e) => e.id === req.body.entry_id && e.kind === "cook",
-          );
-          if (!entry || typeof req.body.locked !== "boolean")
-            throw new d.InputError("Choose a cooking day to keep.");
-          entry.locked = req.body.locked;
-        } else if (req.body.action === "replan") {
-          m.replan(
-            plan,
-            user,
-            await recipes(db, user),
-            await journal.history(user, db),
-          );
-        } else throw new d.InputError("Unknown plan change.");
-        if (req.body.action !== "lock") plan.checked = [];
-        plan.version++;
-        return d.syncPlan(plan);
+        return core.editPlan(
+          user,
+          plan,
+          req.body || {},
+          req.body?.action === "replan" ? await recipes(db, user) : [],
+          req.body?.action === "replan" ? await journal.history(user, db) : [],
+        );
       }),
     ),
   );
@@ -429,30 +400,7 @@ function installUserRoutes(app, { assistant } = {}) {
       res.json(
         await mutate(req.account.id, ["meal_plans"], async (user, db) => {
           const plan = d.planFrom(user, req.params.planId);
-          if (req.body?.version !== undefined)
-            d.checkVersion(plan, req.body.version);
-          k.ensureRemainingMealsMatch(plan, await recipes(db, user), user);
-          const list = d.shoppingList(
-            plan,
-            await recipes(db, user),
-            user.pantry,
-            user.shopping_list_items,
-          );
-          if (
-            typeof req.body?.checked !== "boolean" ||
-            !list.shopping_list_items.some((i) => i.key === req.body.key)
-          )
-            throw new d.InputError(
-              "The shopping list changed. Reload it before checking this item.",
-              409,
-            );
-          plan.checked = (plan.checked || []).filter(
-            (key) =>
-              key !== req.body.key &&
-              list.shopping_list_items.some((i) => i.key === key),
-          );
-          if (req.body.checked) plan.checked.push(req.body.key);
-          return { checked: plan.checked };
+          return core.tick(user, plan, req.body || {}, await recipes(db, user));
         }),
       ),
   );
@@ -522,16 +470,7 @@ function installUserRoutes(app, { assistant } = {}) {
       res.json(
         await mutate(req.account.id, ["meal_plans"], (user) => {
           const plan = d.planFrom(user, req.params.planId);
-          d.checkVersion(plan, req.body?.version);
-          const completion = k.completeEntry(plan, req.params.entryId);
-          if (!completion)
-            throw new d.InputError(
-              "Finish this dinner before saving observations.",
-              409,
-            );
-          completion.feedback = k.feedback(req.body.feedback);
-          plan.version++;
-          return { completion, version: plan.version };
+          return core.updateNotes(plan, req.params.entryId, req.body || {});
         }),
       ),
   );
@@ -551,47 +490,13 @@ function installUserRoutes(app, { assistant } = {}) {
       res.json(
         await mutate(req.account.id, ["meal_plans"], async (user, db) => {
           const plan = d.planFrom(user, req.params.planId);
-          d.checkVersion(plan, req.body?.version);
-          const result = cooking(
+          return core.advance(
+            user,
             plan,
             req.params.entryId,
+            req.body || {},
             await recipes(db, user),
-            user,
           );
-          if (result.completion)
-            throw new d.InputError(
-              "This dinner is already finished. Undo it before restarting.",
-              409,
-            );
-          const progress = result.progress;
-          if ((req.body.revision ?? 0) !== progress.revision)
-            throw new d.InputError(
-              "Cooking progress changed on another device. Check the latest step and timer before trying again.",
-              409,
-            );
-          progress.revision++;
-          progress.step = d.number(
-            req.body.step,
-            "Cooking step",
-            0,
-            result.recipe.steps.length - 1,
-            true,
-          );
-          if (typeof req.body.completed !== "boolean")
-            throw new d.InputError("Choose a cooking status.");
-          progress.completed = req.body.completed;
-          if (req.body.timer_ends_at !== null)
-            d.number(
-              req.body.timer_ends_at,
-              "Timer",
-              0,
-              Date.now() + 24 * 60 * 60 * 1000,
-              true,
-            );
-          progress.timer_ends_at = req.body.timer_ends_at;
-          plan.progress ||= {};
-          plan.progress[result.entry.id] = progress;
-          return { ...result, progress };
         }),
       ),
   );
@@ -604,57 +509,5 @@ function installUserRoutes(app, { assistant } = {}) {
     { readUser, recipes, mutate },
     assistant,
   );
-}
-function cooking(plan, entryId, all, user) {
-  const entry = plan.entries.find((e) => e.id === entryId);
-  if (!entry) throw new d.InputError("Dinner not found.", 404);
-  const recipe = all.find((r) => r.id === entry.recipe_id);
-  if (!recipe?.base_servings)
-    throw new d.InputError("Recipe not available for guided cooking.", 409);
-  const completion = k.completeEntry(plan, entry.id);
-  if (!completion) d.preferences(user, all);
-  if (!completion && !d.eligible(recipe, user, plan.max_minutes))
-    throw new d.InputError(
-      "This dinner no longer matches your dietary settings. Swap it before cooking.",
-      422,
-    );
-  let progress = plan.progress?.[entryId];
-  if (
-    !progress ||
-    progress.recipe_id !== recipe.id ||
-    progress.servings !== entry.servings
-  )
-    progress = {
-      recipe_id: recipe.id,
-      servings: entry.servings,
-      step: 0,
-      completed: false,
-      timer_ends_at: null,
-    };
-  const displayRecipe =
-    entry.kind === "leftover"
-      ? {
-          ...recipe,
-          steps: [
-            {
-              instruction:
-                "Reheat your reserved portion until it reaches 165 F (74 C).",
-              tip: "Use a food thermometer. Only use leftovers chilled within 2 hours (1 hour above 90 F) and refrigerated for at most 4 days. Discard if unsure.",
-            },
-          ],
-        }
-      : recipe;
-  return {
-    entry,
-    recipe: displayRecipe,
-    progress: { ...progress, revision: progress.revision ?? 0 },
-    version: plan.version,
-    completion,
-    usage: k.cookingUsage(entry, recipe, user.pantry),
-    pantry_revision: k.pantryRevision(user.pantry),
-    source_finished:
-      entry.kind !== "leftover" ||
-      Boolean(k.completeEntry(plan, entry.source_entry_id)),
-  };
 }
 module.exports = { installUserRoutes, readUser, recipes, mutate };
