@@ -1,11 +1,11 @@
 # Publication history
 
-Saavan authorized publication of a cleaned copy on October 13, 2026. The original team repository and original local checkout were left unchanged. Recoverable copies of the original history are retained privately.
+I published this copy with my team's permission in October 2026. I kept the original team repository and our original checkouts intact.
 
-Credential values were removed throughout the copied history. For UChicago, credential-containing duplicate archives and compiled Python caches were also removed. Author names, author emails, committer records, timestamps, and commit messages were compared against the original records and preserved. Commit IDs change when historical content changes; [the commit map](original-commit-map.txt) relates old IDs to cleaned IDs. Original commit IDs quoted in source documentation refer to the original repository.
+A credential was removed throughout the copied history. Author names, emails, committer records, timestamps and commit messages were checked against the originals. The affected Git objects have new IDs. The [commit map](original-commit-map.txt) connects the old IDs to their cleaned equivalents. Older notes may use the original IDs.
 
-This export includes 9 branches and 0 tags. `main` is the documented publication baseline. `team-history/` preserves team branch tips, and `local-history/` preserves original local branch tips. These historical branches are references, not supported release configurations. Private stashes and unfinished working-tree edits were not published.
+The initial export included nine branches and no tags. The `team-history/` and `local-history/` branches preserve the corresponding branch tips. Use `main` for the current app. Private stashes and unfinished local changes stayed out of the export.
 
-All reachable blobs were screened for the known credential values and selected Google key, GitHub token, and private-key signatures after cleanup. ZIP payloads were also inspected for those values. No matches remained. This is a bounded credential screen, not proof that every possible sensitive value is absent. Removing a credential from this copy does not revoke it or remove it from the original repository.
+The publication check covered the known value and selected key and token patterns in reachable files. It found no remaining matches in this copy. A history cleanup cannot revoke a credential in the original repository.
 
-October documentation and reproduction fixes are maintenance prepared with AI assistance. They should not be attributed to the original course submission or competition run.
+The [project history](project-baseline.md) separates our course submission from the work I continued here.

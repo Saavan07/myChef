@@ -1,5 +1,7 @@
 # Verification on October 13, 2026
 
+This page records the original prototype. See the [current checks](verification-current.md) for the iPhone and web apps.
+
 ## Environment
 
 - Node.js 24.19.0 and npm 10.9.9.

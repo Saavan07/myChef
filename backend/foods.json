@@ -1,0 +1,1019 @@
+{
+  "pasta": {
+    "unit": "oz",
+    "grams": 28.3495,
+    "cents": 12,
+    "aisle": "Pantry",
+    "fdc_id": 169736,
+    "reference": "Pasta, dry, enriched",
+    "per100g": {
+      "carbs": 74.67,
+      "kcal": 371.0,
+      "fat": 1.51,
+      "fiber": 3.2,
+      "protein": 13.04
+    }
+  },
+  "tomato sauce": {
+    "unit": "cup",
+    "grams": 245.0,
+    "cents": 105,
+    "aisle": "Pantry",
+    "fdc_id": 170054,
+    "reference": "Tomato products, canned, sauce",
+    "per100g": {
+      "protein": 1.2,
+      "kcal": 24.0,
+      "fat": 0.3,
+      "carbs": 5.31,
+      "fiber": 1.5
+    }
+  },
+  "garlic": {
+    "unit": "clove",
+    "grams": 3.0,
+    "cents": 8,
+    "aisle": "Produce",
+    "fdc_id": 169230,
+    "reference": "Garlic, raw",
+    "per100g": {
+      "carbs": 33.06,
+      "kcal": 149.0,
+      "fiber": 2.1,
+      "protein": 6.36,
+      "fat": 0.5
+    }
+  },
+  "olive oil": {
+    "unit": "tbsp",
+    "grams": 13.5,
+    "cents": 20,
+    "aisle": "Pantry",
+    "fdc_id": 171413,
+    "reference": "Oil, olive, salad or cooking",
+    "per100g": {
+      "fat": 100.0,
+      "carbs": 0.0,
+      "kcal": 884.0,
+      "protein": 0.0,
+      "fiber": 0.0
+    }
+  },
+  "chicken breast": {
+    "unit": "lb",
+    "grams": 453.592,
+    "cents": 449,
+    "aisle": "Meat & seafood",
+    "fdc_id": 171077,
+    "reference": "Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw",
+    "per100g": {
+      "fat": 2.62,
+      "kcal": 120.0,
+      "protein": 22.5,
+      "carbs": 0.0,
+      "fiber": 0.0
+    }
+  },
+  "rice": {
+    "unit": "cup",
+    "grams": 185.0,
+    "cents": 55,
+    "aisle": "Pantry",
+    "fdc_id": 168877,
+    "reference": "Rice, white, long-grain, regular, raw, enriched",
+    "per100g": {
+      "fat": 0.66,
+      "carbs": 79.95,
+      "kcal": 365.0,
+      "protein": 7.13,
+      "fiber": 1.3
+    }
+  },
+  "broccoli": {
+    "unit": "cup",
+    "grams": 91.0,
+    "cents": 63,
+    "aisle": "Produce",
+    "fdc_id": 170379,
+    "reference": "Broccoli, raw",
+    "per100g": {
+      "carbs": 6.64,
+      "kcal": 34.0,
+      "fat": 0.37,
+      "protein": 2.82,
+      "fiber": 2.6
+    }
+  },
+  "salt": {
+    "unit": "tsp",
+    "grams": 6.0,
+    "cents": 2,
+    "aisle": "Pantry",
+    "fdc_id": 173468,
+    "reference": "Salt, table",
+    "per100g": {
+      "fiber": 0.0,
+      "protein": 0.0,
+      "fat": 0.0,
+      "carbs": 0.0,
+      "kcal": 0.0
+    }
+  },
+  "pepper": {
+    "unit": "tsp",
+    "grams": 2.3,
+    "cents": 9,
+    "aisle": "Pantry",
+    "fdc_id": 170931,
+    "reference": "Spices, pepper, black",
+    "per100g": {
+      "fat": 3.26,
+      "carbs": 63.95,
+      "kcal": 251.0,
+      "protein": 10.39,
+      "fiber": 25.3
+    }
+  },
+  "romaine lettuce": {
+    "unit": "count",
+    "grams": 300.0,
+    "cents": 189,
+    "aisle": "Produce",
+    "fdc_id": 169247,
+    "reference": "Lettuce, cos or romaine, raw",
+    "per100g": {
+      "carbs": 3.29,
+      "kcal": 17.0,
+      "fat": 0.3,
+      "fiber": 2.1,
+      "protein": 1.23
+    }
+  },
+  "croutons": {
+    "unit": "cup",
+    "grams": 30.0,
+    "cents": 75,
+    "aisle": "Pantry",
+    "fdc_id": 172751,
+    "reference": "Croutons, plain",
+    "per100g": {
+      "fat": 6.6,
+      "carbs": 73.5,
+      "kcal": 407.0,
+      "protein": 11.9,
+      "fiber": 5.1
+    }
+  },
+  "parmesan": {
+    "unit": "cup",
+    "grams": 100.0,
+    "cents": 295,
+    "aisle": "Dairy & eggs",
+    "fdc_id": 171247,
+    "reference": "Cheese, parmesan, grated",
+    "per100g": {
+      "fat": 27.84,
+      "carbs": 13.91,
+      "kcal": 420.0,
+      "protein": 28.42,
+      "fiber": 0.0
+    }
+  },
+  "caesar dressing": {
+    "unit": "cup",
+    "grams": 235.0,
+    "cents": 185,
+    "aisle": "Pantry",
+    "fdc_id": 169055,
+    "reference": "Salad dressing, caesar dressing, regular",
+    "per100g": {
+      "fat": 57.85,
+      "carbs": 3.3,
+      "kcal": 542.0,
+      "fiber": 0.5,
+      "protein": 2.17
+    }
+  },
+  "soy sauce": {
+    "unit": "tbsp",
+    "grams": 16.0,
+    "cents": 9,
+    "aisle": "Pantry",
+    "fdc_id": 174277,
+    "reference": "Soy sauce made from soy and wheat (shoyu)",
+    "per100g": {
+      "fat": 0.57,
+      "carbs": 4.93,
+      "protein": 8.14,
+      "kcal": 53.0,
+      "fiber": 0.8
+    }
+  },
+  "tofu": {
+    "unit": "oz",
+    "grams": 28.3495,
+    "cents": 17,
+    "aisle": "Chilled",
+    "fdc_id": 172475,
+    "reference": "Tofu, raw, firm, prepared with calcium sulfate",
+    "per100g": {
+      "fiber": 2.3,
+      "carbs": 2.78,
+      "kcal": 144.0,
+      "protein": 17.27,
+      "fat": 8.72
+    }
+  },
+  "carrot": {
+    "unit": "count",
+    "grams": 61.0,
+    "cents": 22,
+    "aisle": "Produce",
+    "fdc_id": 170393,
+    "reference": "Carrots, raw",
+    "per100g": {
+      "protein": 0.93,
+      "fat": 0.24,
+      "carbs": 9.58,
+      "kcal": 41.0,
+      "fiber": 2.8
+    }
+  },
+  "ground beef": {
+    "unit": "lb",
+    "grams": 453.592,
+    "cents": 579,
+    "aisle": "Meat & seafood",
+    "fdc_id": 174030,
+    "reference": "Beef, ground, 90% lean meat / 10% fat, raw",
+    "per100g": {
+      "fat": 10.0,
+      "carbs": 0.0,
+      "protein": 20.0,
+      "fiber": 0.0,
+      "kcal": 176.0
+    }
+  },
+  "corn taco shell": {
+    "unit": "count",
+    "grams": 13.0,
+    "cents": 22,
+    "aisle": "Pantry",
+    "fdc_id": 172800,
+    "reference": "Taco shells, baked",
+    "per100g": {
+      "fat": 21.79,
+      "carbs": 63.49,
+      "kcal": 476.0,
+      "fiber": 6.7,
+      "protein": 6.41
+    }
+  },
+  "cheese": {
+    "unit": "cup",
+    "grams": 113.0,
+    "cents": 149,
+    "aisle": "Dairy & eggs",
+    "fdc_id": 173414,
+    "reference": "Cheese, cheddar (Includes foods for USDA's Food Distribution Program)",
+    "per100g": {
+      "carbs": 3.37,
+      "kcal": 403.0,
+      "protein": 22.87,
+      "fat": 33.31,
+      "fiber": 0.0
+    }
+  },
+  "lettuce": {
+    "unit": "cup",
+    "grams": 72.0,
+    "cents": 37,
+    "aisle": "Produce",
+    "fdc_id": 169248,
+    "reference": "Lettuce, iceberg (includes crisphead types), raw",
+    "per100g": {
+      "carbs": 2.97,
+      "kcal": 14.0,
+      "fiber": 1.2,
+      "protein": 0.9,
+      "fat": 0.14
+    }
+  },
+  "salsa": {
+    "unit": "cup",
+    "grams": 259.0,
+    "cents": 149,
+    "aisle": "Pantry",
+    "fdc_id": 174524,
+    "reference": "Sauce, salsa, ready-to-serve",
+    "per100g": {
+      "fiber": 1.9,
+      "protein": 1.52,
+      "carbs": 6.64,
+      "kcal": 29.0,
+      "fat": 0.17
+    }
+  },
+  "cumin": {
+    "unit": "tsp",
+    "grams": 2.1,
+    "cents": 10,
+    "aisle": "Pantry",
+    "fdc_id": 170923,
+    "reference": "Spices, cumin seed",
+    "per100g": {
+      "protein": 17.81,
+      "fiber": 10.5,
+      "fat": 22.27,
+      "carbs": 44.24,
+      "kcal": 375.0
+    }
+  },
+  "egg": {
+    "unit": "count",
+    "grams": 50.0,
+    "cents": 30,
+    "aisle": "Dairy & eggs",
+    "fdc_id": 171287,
+    "reference": "Egg, whole, raw, fresh",
+    "per100g": {
+      "kcal": 143.0,
+      "protein": 12.56,
+      "fat": 9.51,
+      "carbs": 0.72,
+      "fiber": 0.0
+    }
+  },
+  "butter": {
+    "unit": "tbsp",
+    "grams": 14.2,
+    "cents": 14,
+    "aisle": "Dairy & eggs",
+    "fdc_id": 173410,
+    "reference": "Butter, salted",
+    "per100g": {
+      "fiber": 0.0,
+      "kcal": 717.0,
+      "fat": 81.11,
+      "carbs": 0.06,
+      "protein": 0.85
+    }
+  },
+  "milk": {
+    "unit": "cup",
+    "grams": 244.0,
+    "cents": 33,
+    "aisle": "Dairy & eggs",
+    "fdc_id": 171265,
+    "reference": "Milk, whole, 3.25% milkfat, with added vitamin D",
+    "per100g": {
+      "fat": 3.25,
+      "carbs": 4.8,
+      "kcal": 61.0,
+      "fiber": 0.0,
+      "protein": 3.15
+    }
+  },
+  "oats": {
+    "unit": "cup",
+    "grams": 81.0,
+    "cents": 41,
+    "aisle": "Pantry",
+    "fdc_id": 173904,
+    "reference": "Cereals, oats, regular and quick, not fortified, dry",
+    "per100g": {
+      "fiber": 10.1,
+      "fat": 6.52,
+      "carbs": 67.7,
+      "kcal": 379.0,
+      "protein": 13.15
+    }
+  },
+  "banana": {
+    "unit": "count",
+    "grams": 118.0,
+    "cents": 25,
+    "aisle": "Produce",
+    "fdc_id": 173944,
+    "reference": "Bananas, raw",
+    "per100g": {
+      "carbs": 22.84,
+      "kcal": 89.0,
+      "fiber": 2.6,
+      "protein": 1.09,
+      "fat": 0.33
+    }
+  },
+  "honey": {
+    "unit": "tbsp",
+    "grams": 21.0,
+    "cents": 25,
+    "aisle": "Pantry",
+    "fdc_id": 169640,
+    "reference": "Honey",
+    "per100g": {
+      "protein": 0.3,
+      "fiber": 0.2,
+      "fat": 0.0,
+      "carbs": 82.4,
+      "kcal": 304.0
+    }
+  },
+  "turkey": {
+    "unit": "oz",
+    "grams": 28.3495,
+    "cents": 48,
+    "aisle": "Meat & seafood",
+    "fdc_id": 172941,
+    "reference": "Turkey breast, sliced, prepackaged",
+    "per100g": {
+      "fat": 3.77,
+      "carbs": 2.2,
+      "kcal": 106.0,
+      "protein": 14.81,
+      "fiber": 0.0
+    }
+  },
+  "bread": {
+    "unit": "slice",
+    "grams": 28.0,
+    "cents": 18,
+    "aisle": "Bakery",
+    "fdc_id": 172688,
+    "reference": "Bread, whole-wheat, commercially prepared",
+    "per100g": {
+      "fat": 3.5,
+      "carbs": 42.71,
+      "kcal": 252.0,
+      "protein": 12.45,
+      "fiber": 6.0
+    }
+  },
+  "tomato": {
+    "unit": "count",
+    "grams": 123.0,
+    "cents": 62,
+    "aisle": "Produce",
+    "fdc_id": 170457,
+    "reference": "Tomatoes, red, ripe, raw, year round average",
+    "per100g": {
+      "carbs": 3.89,
+      "kcal": 18.0,
+      "fat": 0.2,
+      "fiber": 1.2,
+      "protein": 0.88
+    }
+  },
+  "mustard": {
+    "unit": "tbsp",
+    "grams": 15.0,
+    "cents": 9,
+    "aisle": "Pantry",
+    "fdc_id": 172234,
+    "reference": "Mustard, prepared, yellow",
+    "per100g": {
+      "protein": 3.74,
+      "fiber": 4.0,
+      "fat": 3.34,
+      "carbs": 5.83,
+      "kcal": 60.0
+    }
+  },
+  "tortilla": {
+    "unit": "count",
+    "grams": 49.0,
+    "cents": 32,
+    "aisle": "Bakery",
+    "fdc_id": 167535,
+    "reference": "Tortillas, ready-to-bake or -fry, flour, shelf stable",
+    "per100g": {
+      "fat": 7.58,
+      "carbs": 49.27,
+      "kcal": 297.0,
+      "protein": 8.01,
+      "fiber": 2.4
+    }
+  },
+  "hummus": {
+    "unit": "cup",
+    "grams": 246.0,
+    "cents": 299,
+    "aisle": "Chilled",
+    "fdc_id": 174289,
+    "reference": "Hummus, commercial",
+    "per100g": {
+      "protein": 7.78,
+      "fiber": 5.5,
+      "fat": 17.82,
+      "carbs": 15.0,
+      "kcal": 237.0
+    }
+  },
+  "cucumber": {
+    "unit": "count",
+    "grams": 201.0,
+    "cents": 85,
+    "aisle": "Produce",
+    "fdc_id": 168409,
+    "reference": "Cucumber, with peel, raw",
+    "per100g": {
+      "carbs": 3.63,
+      "kcal": 15.0,
+      "fat": 0.11,
+      "fiber": 0.5,
+      "protein": 0.65
+    }
+  },
+  "bell pepper": {
+    "unit": "count",
+    "grams": 119.0,
+    "cents": 105,
+    "aisle": "Produce",
+    "fdc_id": 170108,
+    "reference": "Peppers, sweet, red, raw",
+    "per100g": {
+      "fiber": 2.1,
+      "kcal": 26.0,
+      "carbs": 6.03,
+      "protein": 0.99,
+      "fat": 0.3
+    }
+  },
+  "spinach": {
+    "unit": "cup",
+    "grams": 30.0,
+    "cents": 39,
+    "aisle": "Produce",
+    "fdc_id": 168462,
+    "reference": "Spinach, raw",
+    "per100g": {
+      "protein": 2.86,
+      "fiber": 2.2,
+      "fat": 0.39,
+      "carbs": 3.63,
+      "kcal": 23.0
+    }
+  },
+  "black beans": {
+    "unit": "oz",
+    "grams": 28.3495,
+    "cents": 8,
+    "aisle": "Pantry",
+    "fdc_id": 175238,
+    "reference": "Beans, black, mature seeds, canned, low sodium",
+    "per100g": {
+      "protein": 6.03,
+      "fiber": 6.9,
+      "fat": 0.29,
+      "carbs": 16.55,
+      "kcal": 91.0
+    }
+  },
+  "chickpeas": {
+    "unit": "oz",
+    "grams": 17.0,
+    "cents": 8,
+    "aisle": "Pantry",
+    "fdc_id": 173801,
+    "reference": "Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained, rinsed in tap water",
+    "per100g": {
+      "fat": 2.47,
+      "carbs": 22.87,
+      "kcal": 138.0,
+      "protein": 7.04,
+      "fiber": 6.3
+    }
+  },
+  "red lentils": {
+    "unit": "cup",
+    "grams": 192.0,
+    "cents": 99,
+    "aisle": "Pantry",
+    "fdc_id": 172420,
+    "reference": "Lentils, raw",
+    "per100g": {
+      "fat": 1.06,
+      "fiber": 10.7,
+      "protein": 24.63,
+      "carbs": 63.35,
+      "kcal": 352.0
+    }
+  },
+  "lemon juice": {
+    "unit": "tbsp",
+    "grams": 15.0,
+    "cents": 12,
+    "aisle": "Produce",
+    "fdc_id": 167747,
+    "reference": "Lemon juice, raw",
+    "per100g": {
+      "protein": 0.35,
+      "fiber": 0.3,
+      "fat": 0.24,
+      "carbs": 6.9,
+      "kcal": 22.0
+    }
+  },
+  "white beans": {
+    "unit": "oz",
+    "grams": 28.3495,
+    "cents": 8,
+    "aisle": "Pantry",
+    "fdc_id": 175204,
+    "reference": "Beans, white, mature seeds, canned",
+    "per100g": {
+      "carbs": 21.2,
+      "kcal": 114.0,
+      "fat": 0.29,
+      "fiber": 4.8,
+      "protein": 7.26
+    }
+  },
+  "corn": {
+    "unit": "cup",
+    "grams": 164.0,
+    "cents": 72,
+    "aisle": "Pantry",
+    "fdc_id": 169214,
+    "reference": "Corn, sweet, yellow, canned, whole kernel, drained solids",
+    "per100g": {
+      "fat": 1.22,
+      "carbs": 14.34,
+      "kcal": 67.0,
+      "fiber": 2.0,
+      "protein": 2.29
+    }
+  },
+  "sweet potato": {
+    "unit": "lb",
+    "grams": 453.592,
+    "cents": 125,
+    "aisle": "Produce",
+    "fdc_id": 168482,
+    "reference": "Sweet potato, raw, unprepared (Includes foods for USDA's Food Distribution Program)",
+    "per100g": {
+      "fiber": 3.0,
+      "carbs": 20.12,
+      "kcal": 86.0,
+      "fat": 0.05,
+      "protein": 1.57
+    }
+  },
+  "peas": {
+    "unit": "cup",
+    "grams": 134.0,
+    "cents": 59,
+    "aisle": "Frozen",
+    "fdc_id": 170016,
+    "reference": "Peas, green, frozen, unprepared (Includes foods for USDA's Food Distribution Program)",
+    "per100g": {
+      "fat": 0.4,
+      "carbs": 13.62,
+      "kcal": 77.0,
+      "protein": 5.22,
+      "fiber": 4.5
+    }
+  },
+  "salmon": {
+    "unit": "oz",
+    "grams": 28.3495,
+    "cents": 79,
+    "aisle": "Meat & seafood",
+    "fdc_id": 175167,
+    "reference": "Fish, salmon, Atlantic, farmed, raw",
+    "per100g": {
+      "kcal": 208.0,
+      "fat": 13.42,
+      "protein": 20.42,
+      "fiber": 0.0,
+      "carbs": 0.0
+    }
+  },
+  "paprika": {
+    "unit": "tsp",
+    "grams": 2.3,
+    "cents": 11,
+    "aisle": "Pantry",
+    "fdc_id": 171329,
+    "reference": "Spices, paprika",
+    "per100g": {
+      "fiber": 34.9,
+      "protein": 14.14,
+      "fat": 12.89,
+      "carbs": 53.99,
+      "kcal": 282.0
+    }
+  },
+  "ginger": {
+    "unit": "tsp",
+    "grams": 2.0,
+    "cents": 8,
+    "aisle": "Produce",
+    "fdc_id": 169231,
+    "reference": "Ginger root, raw",
+    "per100g": {
+      "fat": 0.75,
+      "protein": 1.82,
+      "carbs": 17.77,
+      "kcal": 80.0,
+      "fiber": 2.0
+    }
+  },
+  "onion": {
+    "unit": "count",
+    "grams": 110.0,
+    "cents": 45,
+    "aisle": "Produce",
+    "fdc_id": 170000,
+    "reference": "Onions, raw",
+    "per100g": {
+      "fat": 0.1,
+      "carbs": 9.34,
+      "kcal": 40.0,
+      "protein": 1.1,
+      "fiber": 1.7
+    }
+  },
+  "turmeric": {
+    "unit": "tsp",
+    "grams": 3.0,
+    "cents": 13,
+    "aisle": "Pantry",
+    "fdc_id": 172231,
+    "reference": "Spices, turmeric, ground",
+    "per100g": {
+      "fat": 3.25,
+      "carbs": 67.14,
+      "kcal": 312.0,
+      "protein": 9.68,
+      "fiber": 22.7
+    }
+  },
+  "avocado": {
+    "unit": "count",
+    "grams": 136.0,
+    "cents": 125,
+    "aisle": "Produce",
+    "fdc_id": 171705,
+    "reference": "Avocados, raw, all commercial varieties",
+    "per100g": {
+      "protein": 2.0,
+      "fiber": 6.7,
+      "fat": 14.66,
+      "carbs": 8.53,
+      "kcal": 160.0
+    }
+  },
+  "corn tortilla": {
+    "unit": "count",
+    "grams": 24.0,
+    "cents": 15,
+    "aisle": "Bakery",
+    "fdc_id": 175036,
+    "reference": "Tortillas, ready-to-bake or -fry, corn",
+    "per100g": {
+      "protein": 5.7,
+      "fiber": 6.3,
+      "fat": 2.85,
+      "carbs": 44.64,
+      "kcal": 218.0
+    }
+  },
+  "shrimp": {
+    "unit": "oz",
+    "grams": 28.3495,
+    "cents": 65,
+    "aisle": "Meat & seafood",
+    "fdc_id": 175179,
+    "reference": "Crustaceans, shrimp, raw",
+    "per100g": {
+      "fat": 0.51,
+      "carbs": 0.0,
+      "kcal": 85.0,
+      "protein": 20.1
+    }
+  },
+  "parsley": {
+    "unit": "tbsp",
+    "grams": 4.0,
+    "cents": 10,
+    "aisle": "Produce",
+    "fdc_id": 170416,
+    "reference": "Parsley, fresh",
+    "per100g": {
+      "carbs": 6.33,
+      "kcal": 36.0,
+      "fat": 0.79,
+      "protein": 2.97,
+      "fiber": 3.3
+    }
+  },
+  "coconut milk": {
+    "unit": "cup",
+    "grams": 226.0,
+    "cents": 120,
+    "aisle": "Pantry",
+    "fdc_id": 170173,
+    "reference": "Nuts, coconut milk, canned (liquid expressed from grated meat and water)",
+    "per100g": {
+      "fat": 21.33,
+      "carbs": 2.81,
+      "kcal": 197.0,
+      "protein": 2.02
+    }
+  },
+  "peanut butter": {
+    "unit": "tbsp",
+    "grams": 16.0,
+    "cents": 16,
+    "aisle": "Pantry",
+    "fdc_id": 174266,
+    "reference": "Peanut butter, smooth style, with salt (Includes foods for USDA's Food Distribution Program)",
+    "per100g": {
+      "fiber": 5.0,
+      "protein": 22.21,
+      "fat": 51.36,
+      "carbs": 22.31,
+      "kcal": 598.0
+    }
+  },
+  "feta": {
+    "unit": "cup",
+    "grams": 150.0,
+    "cents": 345,
+    "aisle": "Dairy & eggs",
+    "fdc_id": 173420,
+    "reference": "Cheese, feta",
+    "per100g": {
+      "fat": 21.49,
+      "carbs": 3.88,
+      "kcal": 265.0,
+      "protein": 14.21,
+      "fiber": 0.0
+    }
+  },
+  "basil": {
+    "unit": "cup",
+    "grams": 24.0,
+    "cents": 199,
+    "aisle": "Produce",
+    "fdc_id": 172232,
+    "reference": "Basil, fresh",
+    "per100g": {
+      "fat": 0.64,
+      "carbs": 2.65,
+      "kcal": 23.0,
+      "fiber": 1.6,
+      "protein": 3.15
+    }
+  },
+  "mozzarella": {
+    "unit": "oz",
+    "grams": 28.3495,
+    "cents": 38,
+    "aisle": "Dairy & eggs",
+    "fdc_id": 170845,
+    "reference": "Cheese, mozzarella, whole milk",
+    "per100g": {
+      "protein": 22.17,
+      "fat": 22.14,
+      "carbs": 2.4,
+      "kcal": 299.0,
+      "fiber": 0.0
+    }
+  },
+  "sesame seeds": {
+    "unit": "tsp",
+    "grams": 3.0,
+    "cents": 8,
+    "aisle": "Pantry",
+    "fdc_id": 170151,
+    "reference": "Seeds, sesame seeds, whole, roasted and toasted",
+    "per100g": {
+      "fat": 48.0,
+      "carbs": 25.74,
+      "kcal": 565.0,
+      "protein": 16.96,
+      "fiber": 14.0
+    }
+  },
+  "kidney beans": {
+    "unit": "oz",
+    "grams": 17.0,
+    "cents": 8,
+    "aisle": "Pantry",
+    "fdc_id": 174285,
+    "reference": "Beans, kidney, red, mature seeds, canned, drained solids",
+    "per100g": {
+      "fat": 1.05,
+      "carbs": 21.49,
+      "kcal": 124.0,
+      "protein": 7.98,
+      "fiber": 5.5
+    }
+  },
+  "ground turkey": {
+    "unit": "lb",
+    "grams": 453.592,
+    "cents": 499,
+    "aisle": "Meat & seafood",
+    "fdc_id": 171505,
+    "reference": "Turkey, Ground, raw",
+    "per100g": {
+      "fat": 7.66,
+      "protein": 19.66,
+      "kcal": 148.0,
+      "carbs": 0.0,
+      "fiber": 0.0
+    }
+  },
+  "mushrooms": {
+    "unit": "oz",
+    "grams": 28.3495,
+    "cents": 29,
+    "aisle": "Produce",
+    "fdc_id": 169251,
+    "reference": "Mushrooms, white, raw",
+    "per100g": {
+      "fiber": 1.0,
+      "fat": 0.34,
+      "protein": 3.09,
+      "carbs": 3.26,
+      "kcal": 22.0
+    }
+  },
+  "cream": {
+    "unit": "cup",
+    "grams": 238.0,
+    "cents": 190,
+    "aisle": "Dairy & eggs",
+    "fdc_id": 170859,
+    "reference": "Cream, fluid, heavy whipping",
+    "per100g": {
+      "fat": 36.08,
+      "kcal": 340.0,
+      "protein": 2.84,
+      "fiber": 0.0,
+      "carbs": 2.84
+    }
+  },
+  "pinto beans": {
+    "unit": "oz",
+    "grams": 17.0,
+    "cents": 8,
+    "aisle": "Pantry",
+    "fdc_id": 173797,
+    "reference": "Beans, pinto, mature seeds, canned, drained solids, rinsed in tap water",
+    "per100g": {
+      "fat": 0.97,
+      "carbs": 20.77,
+      "kcal": 117.0,
+      "protein": 7.04
+    }
+  },
+  "kale": {
+    "unit": "cup",
+    "grams": 67.0,
+    "cents": 49,
+    "aisle": "Produce",
+    "fdc_id": 168421,
+    "reference": "Kale, raw",
+    "per100g": {
+      "protein": 2.92,
+      "fiber": 4.1,
+      "fat": 1.49,
+      "carbs": 4.42,
+      "kcal": 35.0
+    }
+  },
+  "rice noodles": {
+    "unit": "oz",
+    "grams": 28.3495,
+    "cents": 29,
+    "aisle": "Pantry",
+    "fdc_id": 169742,
+    "reference": "Rice noodles, dry",
+    "per100g": {
+      "fat": 0.56,
+      "kcal": 364.0,
+      "fiber": 1.6,
+      "protein": 5.95,
+      "carbs": 80.18
+    }
+  },
+  "zucchini": {
+    "unit": "count",
+    "grams": 196.0,
+    "cents": 85,
+    "aisle": "Produce",
+    "fdc_id": 169291,
+    "reference": "Squash, summer, zucchini, includes skin, raw",
+    "per100g": {
+      "fat": 0.32,
+      "carbs": 3.11,
+      "kcal": 17.0,
+      "fiber": 1.0,
+      "protein": 1.21
+    }
+  }
+}

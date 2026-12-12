@@ -1,0 +1,65 @@
+name: myChef checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: mychef_local
+          MYSQL_USER: mychef_local
+          MYSQL_PASSWORD: local-development-only
+          MYSQL_ROOT_PASSWORD: local-root-development-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s --health-timeout=3s --health-retries=20
+    env:
+      DB_HOST: 127.0.0.1
+      DB_USER: mychef_local
+      DB_PASSWORD: local-development-only
+      DB_NAME: mychef_local
+      DB_PORT: 3306
+      API_PORT: 4000
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: docker compose config --quiet
+      - run: npm ci
+      - run: npm --prefix frontend ci
+      - run: npm run check
+      - run: npm run ios:check
+      - run: node scripts/demo.mjs --pack --check
+      - run: node scripts/migration-check.cjs
+      - name: Start local application
+        run: |
+          npm start > /tmp/mychef-api.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4000/health; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/mychef-api.log
+          exit 1
+      - run: npm run test:integration
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+      - run: node scripts/demo-check.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mychef-browser-checks
+          retention-days: 7
+          path: test-results/

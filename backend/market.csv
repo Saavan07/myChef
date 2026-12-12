@@ -1,0 +1,69 @@
+name,fdc_id,unit,grams,price_cents,aisle
+pasta,169736,oz,28.3495,12,Pantry
+tomato sauce,170054,cup,245,105,Pantry
+garlic,169230,clove,3,8,Produce
+olive oil,171413,tbsp,13.5,20,Pantry
+chicken breast,171077,lb,453.592,449,Meat & seafood
+rice,168877,cup,185,55,Pantry
+broccoli,170379,cup,91,63,Produce
+salt,173468,tsp,6,2,Pantry
+pepper,170931,tsp,2.3,9,Pantry
+romaine lettuce,169247,count,300,189,Produce
+croutons,172751,cup,30,75,Pantry
+parmesan,171247,cup,100,295,Dairy & eggs
+caesar dressing,169055,cup,235,185,Pantry
+soy sauce,174277,tbsp,16,9,Pantry
+tofu,172475,oz,28.3495,17,Chilled
+carrot,170393,count,61,22,Produce
+ground beef,174030,lb,453.592,579,Meat & seafood
+corn taco shell,172800,count,13,22,Pantry
+cheese,173414,cup,113,149,Dairy & eggs
+lettuce,169248,cup,72,37,Produce
+salsa,174524,cup,259,149,Pantry
+cumin,170923,tsp,2.1,10,Pantry
+egg,171287,count,50,30,Dairy & eggs
+butter,173410,tbsp,14.2,14,Dairy & eggs
+milk,171265,cup,244,33,Dairy & eggs
+oats,173904,cup,81,41,Pantry
+banana,173944,count,118,25,Produce
+honey,169640,tbsp,21,25,Pantry
+turkey,172941,oz,28.3495,48,Meat & seafood
+bread,172688,slice,28,18,Bakery
+tomato,170457,count,123,62,Produce
+mustard,172234,tbsp,15,9,Pantry
+tortilla,167535,count,49,32,Bakery
+hummus,174289,cup,246,299,Chilled
+cucumber,168409,count,201,85,Produce
+bell pepper,170108,count,119,105,Produce
+spinach,168462,cup,30,39,Produce
+black beans,175238,oz,28.3495,8,Pantry
+chickpeas,173801,oz,17,8,Pantry
+red lentils,172420,cup,192,99,Pantry
+lemon juice,167747,tbsp,15,12,Produce
+white beans,175204,oz,28.3495,8,Pantry
+corn,169214,cup,164,72,Pantry
+sweet potato,168482,lb,453.592,125,Produce
+peas,170016,cup,134,59,Frozen
+salmon,175167,oz,28.3495,79,Meat & seafood
+paprika,171329,tsp,2.3,11,Pantry
+ginger,169231,tsp,2,8,Produce
+onion,170000,count,110,45,Produce
+turmeric,172231,tsp,3,13,Pantry
+avocado,171705,count,136,125,Produce
+corn tortilla,175036,count,24,15,Bakery
+shrimp,175179,oz,28.3495,65,Meat & seafood
+parsley,170416,tbsp,4,10,Produce
+coconut milk,170173,cup,226,120,Pantry
+peanut butter,174266,tbsp,16,16,Pantry
+feta,173420,cup,150,345,Dairy & eggs
+basil,172232,cup,24,199,Produce
+mozzarella,170845,oz,28.3495,38,Dairy & eggs
+sesame seeds,170151,tsp,3,8,Pantry
+kidney beans,174285,oz,17,8,Pantry
+ground turkey,171505,lb,453.592,499,Meat & seafood
+mushrooms,169251,oz,28.3495,29,Produce
+cream,170859,cup,238,190,Dairy & eggs
+pinto beans,173797,oz,17,8,Pantry
+kale,168421,cup,67,49,Produce
+rice noodles,169742,oz,28.3495,29,Pantry
+zucchini,169291,count,196,85,Produce

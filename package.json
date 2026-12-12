@@ -1,12 +1,54 @@
 {
+  "name": "mychef",
+  "private": true,
+  "description": "Meal planning, grocery shopping and guided cooking on iPhone and the web.",
   "scripts": {
+    "verify": "node scripts/verify.mjs",
     "start": "node backend/server.js",
-    "dev": "node --watch backend/server.js"
+    "dev": "node --watch backend/server.js",
+    "test": "node --test tests/*.test.js",
+    "usage": "node scripts/usage.cjs",
+    "test:integration": "node scripts/smoke-local.mjs && node scripts/kitchen-cycle-local.mjs && node scripts/assistant-check.mjs && node scripts/usage-check.cjs && node scripts/kitchen-plus.mjs",
+    "test:browser": "node scripts/browser-check.mjs && node scripts/assistant-browser.mjs && node scripts/sharing-browser.mjs && node scripts/accessibility-browser.mjs",
+    "build": "node scripts/build.mjs",
+    "demo": "node scripts/demo.mjs",
+    "demo:pack": "node scripts/demo.mjs --pack",
+    "test:demo": "npm run demo && node scripts/demo-check.mjs",
+    "prestart": "npm run build",
+    "predev": "npm run build",
+    "typecheck": "tsc --noEmit",
+    "watch": "node scripts/build.mjs --watch",
+    "check": "npm run typecheck && npm test",
+    "pretest:browser": "npm run build",
+    "ios:rules": "node scripts/ios-rules.mjs",
+    "ios:check": "node scripts/ios-rules.mjs --check"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/fraunces": "^5.3.1",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
-    "mysql2": "^3.22.3"
+    "jsqr": "1.4.0",
+    "lucide-react": "^0.548.0",
+    "mysql2": "^3.22.3",
+    "qrcode-generator": "2.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@noble/hashes": "^2.5.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
+    "playwright": "^1.64.1",
+    "prettier": "^3.7.4",
+    "typescript": "^5.9.3"
   }
 }

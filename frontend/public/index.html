@@ -1,196 +1,26 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>MyChef</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Manrope:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
-    <link rel="stylesheet" href="/styles.css" />
+    <meta name="theme-color" content="#fbfaf6" />
+    <meta
+      name="description"
+      content="Make a dinner plan, use up your pantry, shop together and cook one step at a time."
+    />
+    <title>myChef | Your kitchen</title>
+    <link rel="icon" href="/mark.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="manifest" href="/app.webmanifest" />
+    <link rel="stylesheet" href="/assets/mychef.css" />
+    <script src="/app-config.js"></script>
+    <script type="module" src="/assets/mychef.js"></script>
   </head>
   <body>
-    <div class="page-shell">
-      <header class="hero">
-        <div class="hero-copy">
-          <p class="eyebrow">MyChef</p>
-          <h1>Student meal planning connected to a real backend.</h1>
-          <p class="hero-text">
-            This app now uses a backend API for accounts, recipes, pantry items,
-            meal plans, favorites, manual shopping items, and shopping-list generation.
-          </p>
-        </div>
-        <div class="hero-card">
-          <h2>Session Snapshot</h2>
-          <div class="summary-grid">
-            <div>
-              <span class="summary-label">Recipes Loaded</span>
-              <strong id="recipeCount">0</strong>
-            </div>
-            <div>
-              <span class="summary-label">Favorites Saved</span>
-              <strong id="favoriteCount">0</strong>
-            </div>
-            <div>
-              <span class="summary-label">Shopping Items</span>
-              <strong id="shoppingCount">0</strong>
-            </div>
-            <div>
-              <span class="summary-label">Meal Plans</span>
-              <strong id="planCount">0</strong>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <div id="statusBanner" class="banner banner-success" hidden></div>
-      <div id="errorBanner" class="banner banner-error" hidden></div>
-
-      <main class="dashboard">
-        <section class="panel account-panel">
-          <div class="section-heading">
-            <p class="eyebrow">1. Account</p>
-            <h2>Register or log in</h2>
-          </div>
-          <div id="accountPanelBody"></div>
-        </section>
-
-        <section class="panel preferences-panel">
-          <div class="section-heading">
-            <p class="eyebrow">2. Preferences + Pantry</p>
-            <h2>Save diet settings</h2>
-          </div>
-          <div id="preferencesPanelBody">
-            <p class="panel-message" hidden></p>
-            <p class="inline-note auth-required-note">Login is required before saving preferences and pantry items.</p>
-            <div id="preferences" class="chip-grid"></div>
-            <label class="stacked-field">
-              Dietary restrictions
-              <textarea id="restrictionsInput" rows="3" placeholder="no nuts, no shellfish"></textarea>
-            </label>
-            <button id="savePreferencesButton" type="button">Save preferences</button>
-            <div class="subsection">
-              <div class="subsection-header">
-                <h3>Pantry</h3>
-                <p class="inline-note">Pantry items remove duplicates from shopping suggestions.</p>
-              </div>
-              <form id="pantryForm" class="pantry-form">
-                <input type="text" id="pantryInput" placeholder="Add ingredient" />
-                <button type="submit">Add item</button>
-              </form>
-              <p class="panel-message pantry-message" hidden></p>
-              <div id="pantryEmpty" class="empty-state">No pantry items saved yet.</div>
-              <ul id="pantryList" class="compact-list"></ul>
-            </div>
-          </div>
-        </section>
-
-        <section class="panel recipes-panel">
-          <div class="section-heading split-heading">
-            <div>
-              <p class="eyebrow">3. Recipes</p>
-              <h2>Browse backend recipes</h2>
-            </div>
-            <div class="toolbar">
-              <select id="recipeFilter" aria-label="Recipe tag filter">
-                <option value="">All tags</option>
-              </select>
-              <button id="refreshRecipes" type="button" class="secondary-button">Reload</button>
-            </div>
-          </div>
-          <div id="recipeGrid" class="recipe-grid"></div>
-          <div id="recipePagination" class="pagination"></div>
-          <div id="recipeDetail" class="recipe-detail"></div>
-        </section>
-
-        <section class="panel planner-panel">
-          <div class="section-heading">
-            <p class="eyebrow">4. Meal Planning</p>
-            <h2>Generate, swap, and shop</h2>
-          </div>
-          <div class="planner-controls">
-            <button id="generatePlanButton" type="button">Generate 7-day plan</button>
-            <button id="reloadPlansButton" type="button" class="secondary-button">Reload plans</button>
-          </div>
-          <label id="planPickerWrap" class="stacked-field" hidden>
-            Choose saved plan
-            <select id="planPicker"></select>
-          </label>
-          <div id="weeklyMeals" class="weekly-meals"></div>
-          <div class="shopping-grid">
-            <div class="shopping-list">
-              <div class="split-heading">
-                <h3>Manual shopping items</h3>
-                <span class="inline-note">Saved through the backend.</span>
-              </div>
-              <form id="manualShoppingForm" class="manual-item-form">
-                <label>
-                  Item
-                  <input id="manualItemName" type="text" placeholder="Chicken breast" required />
-                </label>
-                <label>
-                  Qty
-                  <input id="manualItemQuantity" type="number" min="0.25" step="0.25" value="1" required />
-                </label>
-                <label>
-                  Unit
-                  <input id="manualItemUnit" type="text" placeholder="lb, cup, oz" />
-                </label>
-                <button type="submit">Add item</button>
-              </form>
-              <ul id="manualShoppingList"></ul>
-            </div>
-            <div class="shopping-list">
-              <h3>Shopping list</h3>
-              <ul id="shoppingList"></ul>
-            </div>
-            <div class="shopping-list">
-              <h3>Already have</h3>
-              <ul id="alreadyHaveList"></ul>
-            </div>
-          </div>
-        </section>
-
-        <section class="panel stores-panel">
-          <div class="section-heading">
-            <p class="eyebrow">5. Grocery Search</p>
-            <h2>Find the closest stores</h2>
-          </div>
-          <div class="shopping-list store-finder">
-            <div class="split-heading">
-              <div>
-                <h3>Nearby grocery stores</h3>
-              </div>
-              <div class="shop-actions">
-                <button id="captureLocationButton" type="button" class="secondary-button">Use my location</button>
-                <button id="shopNowButton" type="button">Shop now</button>
-              </div>
-            </div>
-            <label class="stacked-field">
-              Search location
-              <input id="locationQueryInput" type="text" placeholder="Hopkins Hall" />
-            </label>
-            <p id="locationStatus" class="panel-message"></p>
-            <div id="storeResults" class="store-results"></div>
-            <div id="storePagination" class="pagination"></div>
-            <div id="storeDetail" class="store-detail"></div>
-          </div>
-        </section>
-
-        <section class="panel favorites-panel">
-          <div class="section-heading">
-            <p class="eyebrow">6. Favorites</p>
-            <h2>Keep meals for later</h2>
-          </div>
-          <div id="favoriteMeals" class="favorites-list"></div>
-        </section>
-      </main>
-    </div>
-
-    <script src="/app-config.js"></script>
-    <script type="module" src="/app.js"></script>
+    <div id="root"></div>
+    <noscript>Enable JavaScript to plan and cook with myChef.</noscript>
   </body>
 </html>

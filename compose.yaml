@@ -1,0 +1,37 @@
+name: mychef-cooking-week
+services:
+  db:
+    extends:
+      file: compose.local.yml
+      service: db
+  web:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: mychef_local
+      DB_USER: mychef_local
+      DB_PASSWORD: local-development-only
+      OPENAI_API_KEY: ""
+      GOOGLE_MAPS_API_KEY: ""
+    ports:
+      - "127.0.0.1:${MYCHEF_WEB_PORT:-4000}:4000"
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      start_period: 15s
+      timeout: 5s
+      retries: 6
+volumes:
+  mychef_cooking_week:
