@@ -191,6 +191,39 @@ function ranked(recipes, user, options = {}) {
     .sort((a, b) => b.rank - a.rank || a.recipe.id.localeCompare(b.recipe.id));
 }
 
+// Leave the other unfinished batches their share of the pantry. A linked
+// leftover already counts in the source batch's servings.
+function replacementOptions(user, plan, target, all) {
+  let stock = user.pantry;
+  let budget = plan.budget_cents ?? null;
+  const used = [];
+  if (budget != null)
+    budget -= quote(
+      user.shopping_list_items || [],
+      user.kitchen?.prices || [],
+      plan.store,
+    ).cents;
+  for (const e of plan.entries) {
+    if (e.kind !== "cook" || e.id === target.id) continue;
+    used.push(e.recipe_id);
+    if (plan.completions?.[e.id]) continue;
+    const dish = all.find((r) => r.id === e.recipe_id);
+    if (!dish) continue;
+    const facts = evaluate(dish, user, e.servings, stock, plan.store);
+    stock = facts.stock;
+    if (budget != null) budget -= facts.missing_cents || 0;
+  }
+  return {
+    stock,
+    budget,
+    used,
+    store: plan.store,
+    cuisines: plan.cuisines,
+    goal: plan.goal,
+    servings: target.servings,
+  };
+}
+
 const goals = ["balanced", "quick", "budget", "pantry", "protein"];
 function generate(payload, user, all, history = []) {
   const plan = d.generatePlan(payload, user, all);
@@ -230,7 +263,15 @@ function generate(payload, user, all, history = []) {
     );
   const used = [];
   let stock = user.pantry,
-    remaining = budget;
+    remaining =
+      budget == null
+        ? null
+        : budget -
+          quote(
+            user.shopping_list_items || [],
+            user.kitchen?.prices || [],
+            store,
+          ).cents;
   const cook = plan.entries.filter((e) => e.kind === "cook");
   for (const [index, entry] of cook.entries()) {
     const proposed = payload.recipe_ids?.[index] || (!index && pinned);
@@ -266,6 +307,7 @@ function generate(payload, user, all, history = []) {
 // Reserve stock for kept dinners first. A meal that's already been cooked
 // has already drawn from the pantry, including its leftover portions.
 function replan(plan, user, all, history = []) {
+  user = d.forPlan(user, plan);
   const candidates = d.matchingRecipes(all, user, plan.max_minutes);
   const cooking = plan.entries.filter((e) => e.kind === "cook");
   const open = cooking.filter((e) => !plan.completions?.[e.id] && !e.locked);
@@ -275,6 +317,12 @@ function replan(plan, user, all, history = []) {
     .map((h) => h.recipe_id);
   let stock = user.pantry,
     budget = plan.budget_cents ?? null;
+  if (budget != null)
+    budget -= quote(
+      user.shopping_list_items || [],
+      user.kitchen?.prices || [],
+      plan.store,
+    ).cents;
   function reserve(facts) {
     stock = facts.stock;
     if (budget != null) budget -= facts.missing_cents || 0;
@@ -357,6 +405,7 @@ module.exports = {
   quote,
   evaluate,
   ranked,
+  replacementOptions,
   generate,
   replan,
   details,

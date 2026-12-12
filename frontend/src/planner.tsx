@@ -149,6 +149,17 @@ export function Planner() {
               <ArrowRight />
             </button>
           </div>
+          {p.filters && (
+            <div className="inline">
+              <small>
+                <b>For this plan only</b> /{" "}
+                {[
+                  ...p.filters.dietary_preferences,
+                  ...p.filters.dietary_restrictions.map((v) => "no " + v),
+                ].join(", ")}
+              </small>
+            </div>
+          )}
           {k.list?.warnings.length ? (
             <div className="warning">
               {k.list.warnings.map((w) => (
@@ -733,7 +744,12 @@ export function Schedule({
         <>
           <PlanPicker />
           <h3>Replace a dinner</h3>
-          {r.prep_time_minutes > p.max_minutes ? (
+          {r.fits_plan === false ? (
+            <p className="warning">
+              This recipe conflicts with this plan's dietary filters. Start a
+              separate plan to use it.
+            </p>
+          ) : r.prep_time_minutes > p.max_minutes ? (
             <p className="warning">
               This recipe needs more than {p.max_minutes} minutes. Start a new
               plan for more time.
@@ -777,6 +793,7 @@ export function Swap({ entry: e }: { entry: Entry }) {
     (r) =>
       !r.shared_only &&
       r.eligible &&
+      r.fits_plan !== false &&
       r.prep_time_minutes <= p.max_minutes &&
       r.id !== e.recipe_id &&
       r.name.toLowerCase().includes(query.toLowerCase()),
@@ -784,6 +801,7 @@ export function Swap({ entry: e }: { entry: Entry }) {
   const variants = k.variants.filter(
     (r) =>
       r.substitution?.original === e.recipe_id &&
+      r.fits_plan !== false &&
       r.prep_time_minutes <= p.max_minutes,
   );
   return (
@@ -890,7 +908,8 @@ export function Manage() {
   return (
     <Sheet title="Manage plan">
       <h3>
-        {dateLabel(p.start_date)} / {p.entries.length} dinners
+        {dateLabel(p.start_date)} / {p.entries.length}{" "}
+        {p.entries.length === 1 ? "dinner" : "dinners"}
       </h3>
       {Object.keys(p.completions || {}).length ? (
         <small>Servings are fixed after the first meal is recorded.</small>
@@ -954,7 +973,33 @@ export function Manage() {
     </Sheet>
   );
 }
+type WeekPreview = {
+  dates: Pick<Entry, "date" | "kind" | "recipe_id">[];
+  max_minutes: number;
+  budget_cents: number | null;
+  store: string | null;
+  quote: {
+    total_cents: number | null;
+    count: number;
+    items: string[];
+    unpriced: number;
+  };
+};
+type ShoppingChange = {
+  message: string;
+  added: string[];
+  removed: string[];
+  changed: string[];
+};
 type Suggestion = {
+  draft?: WeekPreview;
+  proposal_id?: string;
+  request?: {
+    message: string;
+    plan_id?: string;
+    local_date: string;
+    operation_id: string;
+  };
   message: string;
   action: string;
   entry_id?: string;
@@ -963,6 +1008,7 @@ type Suggestion = {
     id: string;
     reasons: string[];
     missing_cents: number | null;
+    changes?: ShoppingChange;
     servings: number;
   }[];
 };
@@ -977,8 +1023,8 @@ export function Helper() {
     open,
     run,
     refresh,
-    save,
-    close,
+    notify,
+    busy,
   } = useSigned();
   const p = k.plan;
   const [text, type] = useState(""),
@@ -988,6 +1034,7 @@ export function Helper() {
     [receipt, setReceipt] = useState<{
       id: string;
       text: string;
+      day: string;
       version: number;
     } | null>(null);
   function ask() {
@@ -1001,7 +1048,12 @@ export function Helper() {
       const operation =
         receipt?.text === message
           ? receipt
-          : { id: crypto.randomUUID(), text: message, version: p.version };
+          : {
+              id: crypto.randomUUID(),
+              text: message,
+              day: today(),
+              version: p.version,
+            };
       setReceipt(operation);
       display(null);
       void run(
@@ -1013,7 +1065,7 @@ export function Helper() {
           }>(planPath + "/assistant", "POST", {
             operation_id: operation.id,
             version: operation.version,
-            local_date: today(),
+            local_date: operation.day,
             messages,
           });
           await refresh();
@@ -1036,19 +1088,57 @@ export function Helper() {
           );
         },
       );
-    } else
+    } else {
+      const request = {
+        plan_id: p?.id,
+        local_date: today(),
+        message,
+        operation_id: crypto.randomUUID(),
+      };
+      display(null);
       void run(
-        () =>
-          api<Suggestion>(path + "/companion", "POST", {
-            plan_id: p?.id,
-            local_date: today(),
-            message,
-          }),
+        () => api<Suggestion>(path + "/companion", "POST", request),
         (r) => {
-          display(r);
+          display({ ...r, request });
           type("");
+          requestAnimationFrame(() =>
+            document
+              .getElementById("helper-response")
+              ?.scrollIntoView({ block: "start" }),
+          );
         },
       );
+    }
+  }
+  function apply(proposal: Suggestion, recipe_id?: string) {
+    if (!proposal.proposal_id || !proposal.request) return;
+    void run(
+      async () => {
+        const receipt = await api<{
+          plan_id: string;
+          action: string;
+          replayed?: boolean;
+        }>(path + "/companion/apply", "POST", {
+          ...proposal.request,
+          proposal_id: proposal.proposal_id,
+          recipe_id,
+        });
+        await refresh(receipt.plan_id);
+        return receipt;
+      },
+      (receipt) => {
+        go(receipt.action === "extra" ? "Shopping" : "Planner");
+        notify(
+          receipt.replayed
+            ? "This request was already applied."
+            : receipt.action === "draft"
+              ? "New plan saved. Your list is ready."
+              : receipt.action === "extra"
+                ? "Extra added to your lists."
+                : "Dinner and shopping list updated.",
+        );
+      },
+    );
   }
   const exampleDay = p?.entries.find(
     (e) => e.kind === "cook" && !e.locked && !p.completions?.[e.id],
@@ -1083,7 +1173,7 @@ export function Helper() {
       <p>
         {ai
           ? "A clear request changes one cooking day and its leftovers immediately. Your message, plan, pantry and dietary settings go to OpenAI."
-          : "Ask about ingredients, groceries or a faster dinner. Preview each change before it goes on your plan. No AI credits needed."}
+          : "Draft a week, swap dinner or add groceries. Review changes before saving. No AI credits needed."}
       </p>
       <div className="chips">
         {(ai
@@ -1095,6 +1185,8 @@ export function Helper() {
             ]
           : [
               quick,
+              "Plan 5 vegan dinners for 2 under $35 with leftovers",
+              ...(p ? ["Add 2 cups of rice to my list"] : []),
               "Use my pantry",
               "What groceries do I need?",
               "Find dinners with spinach",
@@ -1135,15 +1227,57 @@ export function Helper() {
         </Submit>
       </form>
       {result && (
-        <div className="inset stack" role="status">
+        <div
+          className="inset stack helper-response"
+          id="helper-response"
+          role="status"
+        >
+          {result.request && (
+            <div className="between">
+              <strong>{result.request.message}</strong>
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  type(result.request!.message);
+                  display(null);
+                  document
+                    .querySelector<HTMLTextAreaElement>(
+                      'textarea[aria-label="Your request"]',
+                    )
+                    ?.focus();
+                }}
+              >
+                Edit request
+              </button>
+            </div>
+          )}
           <p>{result.message}</p>
+          {result.draft && (
+            <DraftCard draft={result.draft} apply={() => apply(result)} />
+          )}
+          {result.action === "extra" && (
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => apply(result)}
+            >
+              Add extra to list
+            </button>
+          )}
+          {result.action === "swapped" && (
+            <button className="primary" onClick={() => go("Planner")}>
+              See updated plan
+            </button>
+          )}
           {result.action === "shopping" && (
             <button className="primary" onClick={() => go("Shopping")}>
               Open shopping list <ArrowRight />
             </button>
           )}
           {result.recipes.map((x) => {
-            const r = recipe(x.id)!;
+            const r = recipe(x.id);
+            if (!r) return null;
             return (
               <div key={x.id} className="stack">
                 <button
@@ -1164,22 +1298,12 @@ export function Helper() {
                     <small>{x.reasons.join(", ")}</small>
                   </span>
                 </button>
+                {x.changes && <ShoppingImpact impact={x.changes} />}
                 {result.action === "swap" ? (
                   <button
                     className="secondary"
-                    onClick={() =>
-                      save(
-                        planPath + "/swap",
-                        "POST",
-                        {
-                          version: result.version,
-                          entry_id: result.entry_id,
-                          new_recipe_id: x.id,
-                        },
-                        "Dinner and shopping list updated.",
-                        close,
-                      )
-                    }
+                    disabled={busy}
+                    onClick={() => apply(result, x.id)}
                   >
                     Swap to {r.name}
                   </button>
@@ -1210,5 +1334,114 @@ export function Helper() {
         </button>
       )}
     </Sheet>
+  );
+}
+
+function ShoppingImpact({ impact }: { impact: ShoppingChange }) {
+  return (
+    <details className="helper-changes">
+      <summary>Shopping changes</summary>
+      <p>{impact.message}</p>
+      {(["added", "removed", "changed"] as const).map(
+        (key) =>
+          impact[key].length > 0 && (
+            <div key={key}>
+              <b>
+                {key === "added"
+                  ? "Add"
+                  : key === "removed"
+                    ? "Remove"
+                    : "Adjust"}
+              </b>
+              <ul>
+                {impact[key].map((row) => (
+                  <li key={row}>{row}</li>
+                ))}
+              </ul>
+            </div>
+          ),
+      )}
+      <small>
+        Review checkmarks again after a swap. Totals use estimates for
+        quantities needed.
+      </small>
+    </details>
+  );
+}
+function DraftCard({
+  draft,
+  apply,
+}: {
+  draft: WeekPreview;
+  apply: () => void;
+}) {
+  const { recipe, busy } = useSigned();
+  const q = draft.quote;
+  return (
+    <section className="stack">
+      <div className="helper-summary">
+        <strong>
+          {q.total_cents == null
+            ? q.count + " grocery items"
+            : money(q.total_cents) + " estimated"}
+        </strong>
+        <span>Up to {draft.max_minutes} min per dinner</span>
+        {draft.budget_cents != null && (
+          <span>
+            Target {money(draft.budget_cents)}
+            {q.total_cents != null && q.total_cents > draft.budget_cents
+              ? " · " + money(q.total_cents - draft.budget_cents) + " over"
+              : ""}
+          </span>
+        )}
+        <small>
+          Uses{" "}
+          {draft.store
+            ? "your " +
+              draft.store +
+              " prices where available and example prices"
+            : "example prices"}{" "}
+          for missing quantities and extras. Whole packages may cost more.
+          {q.unpriced ? " Some items have no price." : ""}
+        </small>
+      </div>
+      {draft.dates.map((entry) => {
+        const dish = recipe(entry.recipe_id);
+        if (!dish) return null;
+        return (
+          <div key={entry.date} className="plan-dish">
+            <img
+              className="thumb"
+              src={"/food/" + dish.image + ".webp"}
+              alt=""
+            />
+            <span>
+              <small>
+                {dateLabel(entry.date)} ·{" "}
+                {entry.kind === "cook"
+                  ? dish.prep_time_minutes + " min"
+                  : "Reserved leftovers"}
+              </small>
+              {dish.name}
+            </span>
+          </div>
+        );
+      })}
+      <details className="helper-changes">
+        <summary>Preview {q.count} shopping items</summary>
+        {q.count ? (
+          <ul>
+            {q.items.map((item, index) => (
+              <li key={index}>{item}</li>
+            ))}
+          </ul>
+        ) : (
+          <p>Your pantry covers this plan.</p>
+        )}
+      </details>
+      <button className="primary" disabled={busy} onClick={apply}>
+        Save this plan
+      </button>
+    </section>
   );
 }

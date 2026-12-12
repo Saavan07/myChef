@@ -217,7 +217,8 @@ function install(app, { readUser, recipes, mutate }) {
   app.get(base + "/export", async (req, res) => {
     const user = await readUser(req.account.id);
     const db = getPool();
-    const history = await journal.history(user, db);
+    const history = await journal.history(user, db, { complete: true });
+    delete user.kitchen.helper_receipts;
     const [reviews] = await db.execute(
       "SELECT facility_id,rating,comment,created_at FROM reviews WHERE user_id=?",
       [user.id],

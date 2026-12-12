@@ -2419,3 +2419,51 @@ dialog::backdrop {
     gap: 8px;
   }
 }
+.helper-response {
+  scroll-margin-top: 1rem;
+}
+.helper-response .between {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.helper-response strong {
+  overflow-wrap: anywhere;
+}
+.helper-summary {
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--soft);
+  color: var(--deep);
+}
+.helper-summary strong {
+  font-size: 1.22rem;
+}
+.helper-summary small {
+  color: var(--forest);
+}
+.helper-changes {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+  padding: 11px 14px;
+  font-size: 0.92rem;
+}
+.helper-changes summary {
+  font-weight: 650;
+  color: var(--forest);
+  cursor: pointer;
+  min-height: 24px;
+}
+.helper-changes[open] summary {
+  margin-bottom: 10px;
+}
+.helper-changes ul {
+  margin: 6px 0 10px;
+  padding-left: 20px;
+}
+.helper-changes p {
+  margin: 6px 0;
+}

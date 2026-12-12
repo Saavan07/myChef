@@ -10,9 +10,10 @@ function active(user) {
     }),
   );
 }
-async function history(user, db) {
+async function history(user, db, { complete = false } = {}) {
   const [rows] = await db.execute(
-    "SELECT record FROM meal_archive WHERE user_id=? ORDER BY recorded_at DESC LIMIT 500",
+    "SELECT record FROM meal_archive WHERE user_id=? ORDER BY recorded_at DESC" +
+      (complete ? "" : " LIMIT 500"),
     [user.id],
   );
   const [photos] = await db.execute(

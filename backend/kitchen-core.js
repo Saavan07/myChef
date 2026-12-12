@@ -6,6 +6,7 @@ const m = require("./market");
 const s = require("./recipe-studio");
 
 function shopping(user, plan, all) {
+  user = d.forPlan(user, plan);
   const warnings = k
     .remainingEntries(plan)
     .filter(
@@ -71,6 +72,11 @@ function snapshot(
   const all = [...recipes];
   const plans = user.meal_plans.filter((p) => p.entries);
   const plan = plans.find((p) => p.id === selected) || plans.at(-1);
+  const prefs = d.forPlan(user, plan);
+  const explained = (recipe) => ({
+    ...m.explain(recipe, user, plan?.servings || 1, plan?.store),
+    fits_plan: d.matchesDiet(recipe, prefs),
+  });
   const prices = user.kitchen.prices;
   const eligible = m.ranked(
     all.filter((r) => d.eligible(r, user)),
@@ -86,7 +92,7 @@ function snapshot(
   let list = null;
   if (plan) {
     try {
-      d.preferences(user, all);
+      d.preferences(prefs, all);
       list = shop(plan, user, all);
     } catch (error) {
       if (!(error instanceof d.InputError)) throw error;
@@ -117,13 +123,11 @@ function snapshot(
     favorites: user.favorites,
     manual: user.shopping_list_items,
     prices,
-    recipes: all.map((r) =>
-      m.explain(r, user, plan?.servings || 1, plan?.store),
-    ),
+    recipes: all.map(explained),
     variants: s
       .variants(all)
       .filter((r) => d.eligible(r, user))
-      .map((r) => m.explain(r, user, plan?.servings || 1, plan?.store)),
+      .map(explained),
     recommendations: eligible
       .slice(0, 10)
       .map((x) => ({ id: x.recipe.id, reasons: x.reasons })),
@@ -166,8 +170,9 @@ function cooking(plan, entryId, all, user) {
   if (!recipe?.base_servings)
     throw new d.InputError("Recipe not available for guided cooking.", 409);
   const completion = k.completeEntry(plan, entry.id);
-  if (!completion) d.preferences(user, all);
-  if (!completion && !d.eligible(recipe, user, plan.max_minutes))
+  const prefs = d.forPlan(user, plan);
+  if (!completion) d.preferences(prefs, all);
+  if (!completion && !d.eligible(recipe, prefs, plan.max_minutes))
     throw new d.InputError(
       "This dinner no longer matches your dietary settings. Swap it before cooking.",
       422,

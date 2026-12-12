@@ -125,8 +125,43 @@ function ingredient(value) {
 }
 const round = (n) => Math.round((n + Number.EPSILON) * 1000000) / 1000000;
 function formatItem(item) {
-  const qty = Number(item.quantity.toFixed(3));
-  return `${qty} ${item.unit === "count" ? "" : `${item.unit} `}${item.name}`;
+  const qty = Number(item.quantity.toFixed(item.quantity < 0.001 ? 6 : 3));
+  if (item.unit === "count") {
+    const name =
+      qty <= 1
+        ? item.name
+        : ["sweet potato", "tomato"].includes(item.name)
+          ? item.name + "es"
+          : [
+                "egg",
+                "banana",
+                "carrot",
+                "onion",
+                "cucumber",
+                "tortilla",
+                "avocado",
+                "bell pepper",
+                "corn tortilla",
+                "corn taco shell",
+              ].includes(item.name)
+            ? item.name + "s"
+            : item.name;
+    return qty + " " + name;
+  }
+  const unit =
+    item.unit +
+    (qty > 1 && ["cup", "slice", "can", "clove"].includes(item.unit)
+      ? "s"
+      : "");
+  return (
+    qty +
+    " " +
+    unit +
+    (["slice", "can", "clove", "cup", "tbsp", "tsp"].includes(item.unit)
+      ? " of "
+      : " ") +
+    item.name
+  );
 }
 function ingredientKey(item) {
   return `${normalizeName(item.name)}|${units[normalizeUnit(item.unit)]?.[0] || item.unit}`;
@@ -235,6 +270,19 @@ function preferences(payload, recipes) {
   return {
     dietary_preferences: [...new Set(selected)],
     dietary_restrictions: restrictions,
+  };
+}
+// A dinner drafted for a guest must still respect their exclusions after a
+// swap or replan. Never copy these plan-only preferences into the profile.
+function forPlan(user, plan) {
+  if (!plan?.filters) return user;
+  const union = (key) => [
+    ...new Set([...(user[key] || []), ...(plan.filters[key] || [])]),
+  ];
+  return {
+    ...user,
+    dietary_preferences: union("dietary_preferences"),
+    dietary_restrictions: union("dietary_restrictions"),
   };
 }
 function matchesDiet(recipe, user) {
@@ -413,7 +461,11 @@ function swapPlan(plan, payload, user, recipes, auto = false) {
     );
   if (entry.locked)
     throw new InputError("Unlock this dinner before swapping it.", 409);
-  const candidates = matchingRecipes(recipes, user, plan.max_minutes);
+  const candidates = matchingRecipes(
+    recipes,
+    forPlan(user, plan),
+    plan.max_minutes,
+  );
   const recipe = auto
     ? chooseRecipe(candidates, user, plan.recipe_ids, entry.recipe_id)
     : candidates.find((r) => r.id === payload.new_recipe_id);
@@ -505,6 +557,7 @@ module.exports = {
   ingredientKey,
   addPantry,
   preferences,
+  forPlan,
   matchesDiet,
   eligible,
   matchingRecipes,

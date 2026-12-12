@@ -1,5 +1,6 @@
 const d = require("./meal-domain");
 const m = require("./market");
+const requests = require("./kitchen-requests");
 function lower(text) {
   return text
     .toLowerCase()
@@ -18,7 +19,7 @@ function findMatch(text, words) {
     .sort((a, b) => b.length - a.length)
     .find((word) => (" " + text + " ").includes(" " + word + " "));
 }
-function local(payload, user, plan, all) {
+function local(payload, user, plan, all, history = []) {
   const input = lower(d.text(payload.message, "Request", 300));
   d.preferences(user, all);
   const today = d.dateString(payload.local_date),
@@ -43,6 +44,16 @@ function local(payload, user, plan, all) {
     return dialog(
       "I can't verify safety or medical suitability. Check ingredients, packaging and handling. I won't change your plan.",
     );
+  const raw = payload.message
+    .trim()
+    .toLowerCase()
+    .replace(/[?.!]+$/g, "")
+    .replace(/\s+/g, " ");
+  const direct =
+    requests.extraRequest(raw, d.forPlan(user, plan), plan, all) ||
+    requests.draftRequest(raw, user, plan, all, today, history);
+  if (direct) return direct;
+  if (matches.length || swap) user = d.forPlan(user, plan);
   if (!swap && /\b(shopping|groceries|buy|list)\b/.test(input)) {
     if (!plan) return dialog("Create a plan to build your grocery list.");
     const list = require("./kitchen-core").shop(plan, user, all);
@@ -203,10 +214,11 @@ function local(payload, user, plan, all) {
     );
   const servings = target?.servings || plan?.servings || 1;
   const candidates = m.ranked(pool, user, {
+    ...(target
+      ? m.replacementOptions(user, plan, target, all)
+      : { used: plan?.recipe_ids || [], store: plan?.store }),
     goal,
     servings,
-    store: plan?.store,
-    used: plan?.recipe_ids || [],
   });
   if (!candidates.length)
     return dialog(
@@ -218,18 +230,24 @@ function local(payload, user, plan, all) {
     missing_cents: x.facts.missing_cents,
     servings,
   }));
-  return {
-    action: target ? "swap" : "suggest",
-    entry_id: target?.id,
-    version: plan?.version,
-    message: target
-      ? "Pick a replacement for " +
-        current.name +
-        " on " +
-        target.date +
-        ". Your shopping list and any linked leftovers will update together."
-      : "These ideas fit your saved settings. Choose one to see ingredients and steps.",
-    recipes: result,
-  };
+  return requests.stamp(
+    {
+      action: target ? "swap" : "suggest",
+      entry_id: target?.id,
+      version: plan?.version,
+      message: target
+        ? "Pick a replacement for " +
+          current.name +
+          " on " +
+          target.date +
+          ". Your shopping list and any linked leftovers will update together."
+        : "These ideas fit your saved settings. Choose one to see ingredients and steps.",
+      recipes: target
+        ? requests.previewChanges(user, plan, target, result, all)
+        : result,
+    },
+    user,
+    plan,
+  );
 }
 module.exports = { local };

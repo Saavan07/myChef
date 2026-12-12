@@ -312,6 +312,87 @@ try {
   );
   const exported = await a(A + "/export");
   assert(!("password" in exported) && !("token" in exported));
+  const requestWeek = {
+    message: "Plan 5 vegan dinners for 2 under $35 with leftovers",
+    local_date: date,
+  };
+  const help = C + "/companion",
+    apply = help + "/apply";
+  const preview = await c(help, "POST", requestWeek);
+  assert.equal(preview.action, "draft");
+  assert.equal((await c(C + "/meal-plans")).length, 0);
+  const fields = {
+    ...requestWeek,
+    operation_id: randomUUID(),
+    proposal_id: preview.proposal_id,
+  };
+  await b(apply, "POST", fields, 403);
+  await c(apply, "POST", { ...fields, message: "Plan one dinner" }, 409);
+  const responses = await Promise.all([
+    c(apply, "POST", fields),
+    c(apply, "POST", fields),
+  ]);
+  assert.equal(responses.filter((r) => r.replayed).length, 1);
+  assert.equal(responses[0].plan_id, responses[1].plan_id);
+  const copied = await c(C + "/kitchen");
+  assert.equal(copied.plans.length, 1);
+  assert.deepEqual(
+    copied.plan.recipe_ids,
+    preview.draft.dates.map((e) => e.recipe_id),
+  );
+  assert.equal(copied.list.estimate.cents, preview.draft.quote.total_cents);
+  assert.deepEqual(copied.dietary_preferences, []);
+  assert.deepEqual(copied.plan.filters.dietary_preferences, ["vegan"]);
+  const plan_id = copied.plan.id;
+  const swapRequest = {
+    message: "Swap Monday for something with spinach",
+    plan_id,
+    local_date: date,
+  };
+  const swap = await c(help, "POST", swapRequest);
+  assert.equal(swap.action, "swap");
+  const pick = swap.recipes[0];
+  const confirmSwap = {
+    ...swapRequest,
+    proposal_id: swap.proposal_id,
+    operation_id: randomUUID(),
+    recipe_id: pick.id,
+  };
+  await c(apply, "POST", { ...confirmSwap, recipe_id: "r2" }, 422);
+  await c(apply, "POST", confirmSwap);
+  const swapped = await c(C + "/kitchen");
+  assert.equal(swapped.plan.entries[0].recipe_id, pick.id);
+  assert.equal(swapped.plan.entries[1].recipe_id, pick.id);
+  assert.equal(swapped.list.estimate.cents, pick.changes.total_cents);
+  assert.equal(
+    (
+      await c(help, "POST", {
+        plan_id,
+        message: "Add two eggs",
+        local_date: date,
+      })
+    ).action,
+    "answer",
+  );
+  const addRice = {
+    plan_id,
+    message: "Add 2 cups of rice to my list",
+    local_date: date,
+  };
+  const add = await c(help, "POST", addRice);
+  assert.equal(add.action, "extra");
+  const submitRice = {
+    ...addRice,
+    operation_id: randomUUID(),
+    proposal_id: add.proposal_id,
+  };
+  await c(C + "/pantry", "POST", { name: "rice", quantity: 1, unit: "cup" });
+  await c(apply, "POST", submitRice, 409);
+  submitRice.proposal_id = (await c(help, "POST", addRice)).proposal_id;
+  await c(apply, "POST", submitRice);
+  assert((await c(apply, "POST", submitRice)).replayed);
+  assert.equal((await c(C + "/kitchen")).manual.length, 1);
+  assert.equal((await c(C + "/export")).kitchen.helper_receipts, undefined);
   const { code } = await c(C + "/recovery-code", "POST", { password });
   await c("/recover", "POST", {
     ...identity(2),

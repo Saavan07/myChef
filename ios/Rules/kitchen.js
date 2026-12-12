@@ -122,6 +122,15 @@ function execute(user, method, path, body) {
       user,
       body.plan_id ? d.planFrom(user, body.plan_id) : null,
       all,
+      history(user),
+    );
+  if (path === "/companion/apply")
+    return require("../../backend/kitchen-requests").confirm(
+      body,
+      user,
+      all,
+      history(user),
+      local,
     );
   if (path === "/studio/suggest") return s.suggest(body, user, all);
   if (path === "/studio/preview") return s.preview(body, user, all);

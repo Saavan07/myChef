@@ -65,6 +65,15 @@ try {
       await button(/^Swap to /, dialog)
         .first()
         .waitFor();
+      await dialog
+        .locator("summary")
+        .filter({ hasText: "Shopping changes" })
+        .first()
+        .click();
+      await dialog
+        .getByText(/Estimated list/)
+        .first()
+        .waitFor();
       assert.equal(
         (await api(prefix + "/meal-plans"))[0].version,
         plan.version,
@@ -171,6 +180,38 @@ try {
       assert(snapshot.favorites.includes("bowl.rice.chickpeas.broccoli.lemon"));
       assert.equal(Number(snapshot.usage[0].input_tokens), 109);
       assert.equal(Number(snapshot.usage[0].output_tokens), 36);
+      available = false;
+      await page.reload();
+      await ask();
+      const week = "Plan 5 vegan dinners for 2 under $35 with leftovers";
+      await field("Your request").fill(week);
+      await sheet("Ask myChef");
+      await button("Save this plan", dialog).waitFor();
+      assert.equal((await api(prefix + "/meal-plans")).length, 1);
+      await sheet("Edit request");
+      assert.equal(await dialog.getByRole("textbox").inputValue(), week);
+      await sheet("Ask myChef");
+      await dialog
+        .locator("summary")
+        .filter({ hasText: "shopping items" })
+        .click();
+      await layout("helper-week");
+      await sheet("Save this plan");
+      await closed();
+      await text("For this plan only");
+      const fresh = await api(prefix + "/kitchen");
+      assert.equal(fresh.plans.length, 2);
+      assert.equal(fresh.plan.entries.length, 5);
+      assert.equal(fresh.plan.budget_cents, 3500);
+      await ask();
+      await field("Your request").fill("Add 2 cups of rice to my list");
+      await sheet("Ask myChef");
+      await button("Add extra to list", dialog).waitFor();
+      assert.equal((await api(prefix + "/kitchen")).manual.length, 0);
+      await sheet("Add extra to list");
+      await closed();
+      await text("Extra item");
+      assert.equal((await api(prefix + "/kitchen")).manual.length, 1);
       await click("Kitchen settings");
       await sheet("Sign out");
       await text("What's for dinner?");

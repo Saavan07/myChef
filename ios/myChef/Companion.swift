@@ -10,6 +10,7 @@ struct CompanionScreen: View {
   @State private var messages = [[String: String]]()
   @State private var operation: Operation?
   @State private var planID: String?
+  @State private var proposal: Operation?
   private struct Operation {
     let id = UUID().uuidString.lowercased()
     let message: String
@@ -39,7 +40,7 @@ struct CompanionScreen: View {
       } else {
         Text(
           (store.connected ? "The server" : "Your iPhone")
-            + " checks your pantry and saved settings. Review a swap before it changes your week. No AI credits needed."
+            + " checks your pantry and saved settings. Draft a week, swap a dinner or add groceries. Review changes before saving. No AI credits needed."
         ).hint()
       }
       if result == nil {
@@ -63,6 +64,12 @@ struct CompanionScreen: View {
           Color.sage, in: RoundedRectangle(cornerRadius: 18)
         ).frame(maxWidth: .infinity, alignment: .trailing)
         Text(result.message).fixedSize(horizontal: false, vertical: true)
+        if let draft = result.draft {
+          DraftPreview(k: k, draft: draft) { apply(result) }
+        }
+        if result.action == "extra" {
+          Button("Add extra to list") { apply(result) }.buttonStyle(.chef()).disabled(store.busy)
+        }
         if result.action == "shopping" {
           Button("Open shopping list") { store.go(.shopping) }.buttonStyle(.chef(.soft))
         }
@@ -77,22 +84,25 @@ struct CompanionScreen: View {
               if let cost = idea.missingCents {
                 Text("Estimated missing ingredients " + KitchenFormat.price(cost)).hint()
               }
-              if let id = result.entryId, let p = k.plan, p.id == planID,
+              if let changes = idea.changes { ShoppingImpactView(impact: changes) }
+              if result.entryId != nil, let p = k.plan, p.id == planID,
                 let version = result.version
               {
                 if version != p.version {
                   Text("Your week has changed. Ask again to refresh this suggestion.").hint()
                 } else {
                   Button("Swap in this dinner") {
-                    store.change(
-                      p.path + "/swap",
-                      ["version": version, "entry_id": id, "new_recipe_id": r.id],
-                      notice: "Dinner and shopping list updated."
-                    ) { store.go(.planner) }
+                    apply(result, recipeID: r.id)
                   }.buttonStyle(.chef()).disabled(store.busy)
                 }
               }
             }.panel()
+          }
+        }
+        if !ai {
+          Button("Edit request") {
+            message = previous
+            self.result = nil
           }
         }
         Button("Start over") {
@@ -118,12 +128,41 @@ struct CompanionScreen: View {
   }
   var examples: [String] {
     var list =
-      ai ? [] : ["Find dinners with spinach", "Use my pantry", "What do I still need to buy?"]
+      ai
+      ? []
+      : [
+        "Find dinners with spinach", "Plan 5 vegan dinners for 2 under $35 with leftovers",
+        "Use my pantry",
+      ]
+    if !ai && k.plan != nil {
+      list.append("Add 2 cups of rice to my list")
+      list.append("What do I still need to buy?")
+    }
     if let p = k.plan, let e = p.entries.first(where: p.editable) {
       list.insert(
         "Swap " + KitchenFormat.date(e.date, weekday: true) + " for something quicker", at: 0)
     }
     return list
+  }
+  private func apply(_ suggestion: Suggestion, recipeID: String? = nil) {
+    guard let proposal, let stamp = suggestion.proposalId else { return }
+    store.run {
+      var fields: [String: Any] = [
+        "local_date": proposal.day, "message": proposal.message, "proposal_id": stamp,
+        "operation_id": proposal.id,
+      ]
+      if let planID { fields["plan_id"] = planID }
+      if let recipeID { fields["recipe_id"] = recipeID }
+      let receipt: PlanCopy = try await store.request(
+        "/companion/apply", method: "POST", fields: fields)
+      try await store.refresh(receipt.planId)
+      store.go(suggestion.action == "extra" ? .shopping : .planner)
+      store.notify(
+        suggestion.action == "draft"
+          ? "Plan saved. Your list is ready."
+          : suggestion.action == "swap"
+            ? "Dinner and shopping list updated." : "Extra added to your lists.")
+    }
   }
   private func ask() {
     let text = message.trimmed
@@ -150,12 +189,85 @@ struct CompanionScreen: View {
           ? batch + [["role": "assistant", "content": response.message]] : []
         operation = nil
       } else {
-        var fields: [String: Any] = ["local_date": KitchenFormat.day(), "message": text]
+        let request = Operation(
+          message: text, day: KitchenFormat.day(), version: k.plan?.version ?? 0)
+        proposal = request
+        result = nil
+        var fields: [String: Any] = ["local_date": request.day, "message": text]
         if let p = k.plan { fields["plan_id"] = p.id }
         result = try await store.request("/companion", method: "POST", fields: fields)
       }
       message = ""
       previous = text
     }
+  }
+}
+
+struct ShoppingImpactView: View {
+  let impact: Suggestion.ShoppingImpact
+  var body: some View {
+    DisclosureGroup("Shopping changes") {
+      VStack(alignment: .leading, spacing: 10) {
+        Text(impact.message).font(.subheadline.bold())
+        if !impact.added.isEmpty { Text("Add " + impact.added.joined(separator: ", ") + ".") }
+        if !impact.removed.isEmpty {
+          Text("Remove " + impact.removed.joined(separator: ", ") + ".")
+        }
+        if !impact.changed.isEmpty {
+          Text("Adjust " + impact.changed.joined(separator: ", ") + ".")
+        }
+        Text("Totals estimate quantities needed. Review checkmarks after a swap.").hint()
+      }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 12)
+    }.font(.subheadline)
+  }
+}
+struct DraftPreview: View {
+  @Environment(KitchenStore.self) private var store
+  let k: Kitchen
+  let draft: Suggestion.Draft
+  let apply: () -> Void
+  private var explanation: String {
+    let basis = draft.store.map { "your " + $0 + " prices and example prices" } ?? "example prices"
+    let warning = draft.quote.unpriced > 0 ? " Some items have no price." : ""
+    return
+      "Up to \(draft.maxMinutes) minutes per dinner. Uses \(basis) for missing quantities and extras. Whole packages may cost more."
+      + warning
+  }
+  private var summary: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      if let cost = draft.quote.totalCents {
+        Text(KitchenFormat.price(cost) + " estimated").chefTitle()
+      }
+      if let target = draft.budgetCents {
+        Text("Grocery target " + KitchenFormat.price(target)).font(.subheadline.bold())
+        if let cost = draft.quote.totalCents, cost > target {
+          Text(KitchenFormat.price(cost - target) + " above target").hint()
+        }
+      }
+      Text(explanation).hint()
+    }.panel(tint: .sage)
+  }
+  @ViewBuilder private func meal(_ entry: Suggestion.Draft.Day) -> some View {
+    if let dish = k.recipe(entry.recipeId) {
+      let detail = entry.kind == "cook" ? "\(dish.prepTimeMinutes) minutes" : "Reserved leftovers"
+      DishRow(dish: dish, detail: KitchenFormat.date(entry.date) + " · " + detail)
+    }
+  }
+  private var groceries: some View {
+    DisclosureGroup("Preview \(draft.quote.count) shopping items") {
+      ForEach(draft.quote.items.indices, id: \.self) { index in
+        Text(draft.quote.items[index]).frame(maxWidth: .infinity, alignment: .leading).padding(
+          .top, 4)
+      }
+      if draft.quote.count == 0 { Text("Your pantry covers this plan.").hint() }
+    }.font(.callout)
+  }
+  var body: some View {
+    summary
+    VStack(spacing: 13) {
+      ForEach(draft.dates, id: \.date) { entry in meal(entry) }
+      groceries
+      Button("Save this plan", action: apply).buttonStyle(.chef()).disabled(store.busy)
+    }.panel()
   }
 }

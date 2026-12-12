@@ -24,24 +24,30 @@ struct PlanPicker: View {
   var body: some View {
     if let plan = k.plan {
       HStack {
-        Menu {
-          ForEach(Array(k.plans.reversed())) { p in
-            Button {
-              store.run { try await store.refresh(p.id) }
-            } label: {
-              if p.id == plan.id {
-                Label(label(p), systemImage: "checkmark")
-              } else {
-                Text(label(p))
+        let title =
+          KitchenFormat.date(plan.startDate) + " · \(plan.entries.count) "
+          + (plan.entries.count == 1 ? "dinner" : "dinners")
+        if k.plans.count <= 1 {
+          Label(title, systemImage: "calendar").font(.subheadline.bold()).foregroundStyle(
+            Color.pine)
+        } else {
+          Menu {
+            ForEach(Array(k.plans.reversed())) { p in
+              Button {
+                store.run { try await store.refresh(p.id) }
+              } label: {
+                if p.id == plan.id {
+                  Label(label(p), systemImage: "checkmark")
+                } else {
+                  Text(label(p))
+                }
               }
             }
-          }
-        } label: {
-          Label(
-            KitchenFormat.date(plan.startDate) + " · \(plan.entries.count) "
-              + (plan.entries.count == 1 ? "dinner" : "dinners"), systemImage: "calendar")
-          Image(systemName: "chevron.down").font(.caption.bold())
-        }.font(.subheadline.bold()).disabled(k.plans.count <= 1)
+          } label: {
+            Label(title, systemImage: "calendar")
+            Image(systemName: "chevron.down").font(.caption.bold())
+          }.font(.subheadline.bold())
+        }
         Spacer()
         Button {
           store.run { try await store.refresh() }
@@ -55,7 +61,7 @@ struct PlanPicker: View {
   }
   func label(_ p: PlanSummary) -> String {
     let index = k.plans.firstIndex { $0.id == p.id } ?? 0
-    return "#\(index+1)  " + p.title + " · \(p.servings) people"
+    return "#\(index+1)  " + p.title + (p.servings == 1 ? " · 1 person" : " · \(p.servings) people")
   }
 }
 struct PlannerScreen: View {
@@ -84,6 +90,9 @@ struct PlannerScreen: View {
             Spacer()
             Label("Up to \(p.maxMinutes) min", systemImage: "clock")
           }.font(.subheadline.weight(.medium))
+          if let filters = p.filters {
+            Text("For this plan only (" + filters.description + ")").hint()
+          }
           ProgressView(value: Double(p.count), total: Double(max(p.entries.count, 1))).tint(.pine)
           HStack {
             Text("\(p.count) of \(p.entries.count) served").hint()
@@ -178,7 +187,8 @@ struct PlanRow: View {
           dish: r,
           detail: entry.leftover
             ? "Reserved leftovers"
-            : "\(r.prepTimeMinutes) min · \(entry.servings) servings"
+            : "\(r.prepTimeMinutes) min · \(entry.servings) "
+              + (entry.servings == 1 ? "serving" : "servings")
               + (entry.servings > plan.servings ? " with leftovers" : ""))
         if !fits && !done {
           Text("This meal conflicts with your current settings.").font(.footnote.bold())
@@ -407,7 +417,12 @@ struct ScheduleScreen: View {
           let open = p.entries.filter {
             p.editable($0) && $0.date >= KitchenFormat.day() && $0.recipeId != dish.id
           }
-          if dish.prepTimeMinutes > p.maxMinutes {
+          if dish.fitsPlan == false {
+            Callout(
+              text:
+                "This recipe conflicts with this plan's dietary filters. Start a separate plan to use it."
+            )
+          } else if dish.prepTimeMinutes > p.maxMinutes {
             Callout(text: "This recipe needs more time than your current plan allows.")
           } else if open.isEmpty {
             Callout(text: "No unlocked, upcoming dinner to replace.")
@@ -458,7 +473,8 @@ struct SwapScreen: View {
         let dishes =
           (variants + store.myRecipes.filter { r in !variants.contains(where: { $0.id == r.id }) })
           .filter {
-            $0.dinner && $0.id != entry.recipeId && $0.prepTimeMinutes <= p.maxMinutes
+            $0.dinner && $0.fitsPlan != false && $0.id != entry.recipeId
+              && $0.prepTimeMinutes <= p.maxMinutes
               && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query))
           }
         if dishes.isEmpty {

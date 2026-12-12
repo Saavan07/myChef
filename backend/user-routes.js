@@ -370,26 +370,8 @@ function installUserRoutes(app, { assistant } = {}) {
       const plan = d.planFrom(user, req.params.planId);
       const all = await recipes(getPool(), user);
       d.preferences(user, all);
-      const warnings = k
-        .remainingEntries(plan)
-        .filter((e) => e.kind === "cook")
-        .filter(
-          (e) =>
-            !d.eligible(
-              all.find((r) => r.id === e.recipe_id) || { ingredients: [] },
-              user,
-              plan.max_minutes,
-            ),
-        )
-        .map(
-          (e) =>
-            `${e.date}: this saved dinner no longer matches your settings. Swap it before using this list.`,
-        );
       res.json({
-        ...(warnings.length
-          ? { shopping_list_items: [], already_have_items: [] }
-          : d.shoppingList(plan, all, user.pantry, user.shopping_list_items)),
-        warnings,
+        ...core.shopping(user, plan, all),
         pantry_revision: k.pantryRevision(user.pantry),
       });
     },

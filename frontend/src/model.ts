@@ -25,6 +25,7 @@ export type Recipe = {
   base_servings: number;
   prep_time_minutes: number;
   matches_diet?: boolean;
+  fits_plan?: boolean;
   eligible: boolean;
   pantry_percent: number;
   cost_cents: number | null;
@@ -91,6 +92,7 @@ export type Plan = {
   progress: Record<string, Progress>;
   checked: string[];
   purchases?: { recorded_at: string; items: Ingredient[] }[];
+  filters?: { dietary_preferences: string[]; dietary_restrictions: string[] };
   budget_cents?: number | null;
   store?: string | null;
   goal?: string;

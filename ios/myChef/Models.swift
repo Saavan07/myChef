@@ -35,7 +35,7 @@ struct Recipe: Codable, Identifiable, Hashable {
   let steps: [Step]
   let dietaryTags: [String]
   let baseServings, prepTimeMinutes: Int
-  let matchesDiet, eligible: Bool?
+  let matchesDiet, eligible, fitsPlan: Bool?
   let pantryPercent, costCents, missingCents: Int?
   let nutrition: Nutrition?
   let components: [String: String]?
@@ -100,6 +100,13 @@ struct Plan: Decodable, Identifiable {
   let completions: [String: Meal]?
   let progress: [String: CookingProgress]?
   let purchases: [Receipt]?
+  struct Filters: Decodable {
+    let dietaryPreferences, dietaryRestrictions: [String]
+    var description: String {
+      (dietaryPreferences + dietaryRestrictions.map { "no " + $0 }).joined(separator: ", ")
+    }
+  }
+  let filters: Filters?
   let budgetCents: Int?
   let goal, store: String?
   let cuisines: [String]?
@@ -234,7 +241,29 @@ struct Suggestion: Decodable {
     let id: String
     let reasons: [String]
     let missingCents: Int?
+    let changes: ShoppingImpact?
   }
+  struct ShoppingImpact: Decodable {
+    let message: String
+    let added, removed, changed: [String]
+  }
+  struct Draft: Decodable {
+    struct Day: Decodable {
+      let date, kind, recipeId: String
+    }
+    struct Quote: Decodable {
+      let totalCents: Int?
+      let count, unpriced: Int
+      let items: [String]
+    }
+    let dates: [Day]
+    let maxMinutes: Int
+    let budgetCents: Int?
+    let store: String?
+    let quote: Quote
+  }
+  var draft: Draft? = nil
+  var proposalId: String? = nil
   let message, action: String
   let entryId: String?
   let version: Int?

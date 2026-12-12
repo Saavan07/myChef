@@ -1,5 +1,7 @@
 const d = require("./meal-domain");
-const m = require("./market");
+const { history } = require("./journal");
+const { getPool } = require("./db");
+const { confirm } = require("./kitchen-requests");
 const s = require("./recipe-studio");
 const provider = require("./assistant-provider");
 const { member } = require("./account-routes");
@@ -8,7 +10,7 @@ const { reserve } = require("./usage");
 
 const { local } = require("./local-helper");
 
-function install(app, { readUser, recipes, assistant = provider }) {
+function install(app, { readUser, recipes, mutate, assistant = provider }) {
   const base = "/users/:userId";
   app.post(
     base + "/companion",
@@ -19,7 +21,33 @@ function install(app, { readUser, recipes, assistant = provider }) {
         ? d.planFrom(user, req.body.plan_id)
         : null;
       res.json(
-        local(req.body || {}, user, plan, await recipes(undefined, user)),
+        local(
+          req.body || {},
+          user,
+          plan,
+          await recipes(undefined, user),
+          await history(user, getPool()),
+        ),
+      );
+    },
+  );
+  app.post(
+    base + "/companion/apply",
+    throttle("helper-confirm", 40, 1, (r) => r.account.id),
+    async (req, res) => {
+      res.json(
+        await mutate(
+          req.account.id,
+          ["kitchen", "meal_plans", "shopping_list_items"],
+          async (user, db) =>
+            confirm(
+              req.body || {},
+              user,
+              await recipes(db, user),
+              await history(user, db),
+              local,
+            ),
+        ),
       );
     },
   );

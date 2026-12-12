@@ -179,6 +179,15 @@ final class KitchenStore {
       state = try await request("/kitchen", fields: ["plan": plan])
     }
     guard ticket == generation else { return }
+    if let old = kitchen?.plan,
+      state.plan?.id == old.id || !state.plans.contains(where: { $0.id == old.id })
+    {
+      for (id, progress) in old.progress ?? [:] where progress.timerEndsAt != nil {
+        if state.plan?.progress?[id]?.timerEndsAt != progress.timerEndsAt {
+          CookingAlert.cancel(id)
+        }
+      }
+    }
     kitchen = state
     selected = state.plan?.id
     if !connected {

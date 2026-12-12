@@ -48,6 +48,7 @@ final class KitchenJourney: XCTestCase {
     show(app.navigationBars["Plan your week"])
     tap("Plan 5 dinners", swipes: 5)
     show(text("0 of 5 served"))
+    _ = text("Dinner plan saved.").waitForNonExistence(timeout: 6)
     capture("Plan")
     tab("Shopping")
     show(text("0 of "))
@@ -77,6 +78,18 @@ final class KitchenJourney: XCTestCase {
     tap("See journal & add photo")
     show(app.buttons["Cook again"], swipes: 2)
     capture("Journal")
+  }
+  func testHelperPreviewAndSave() {
+    tap("Ask myChef")
+    tap("Plan 5 vegan dinners for 2 under $35 with leftovers")
+    tap("Ask myChef", swipes: 4)
+    show(text("Grocery target"), swipes: 3)
+    capture("Draft")
+    tap("Save this plan", swipes: 7)
+    show(text("0 of 5 served"))
+    show(text("For this plan only (vegan)"))
+    tab("Shopping")
+    show(text("0 of "))
   }
   func testSettingsAndKitchenHelper() {
     tap("Kitchen settings")

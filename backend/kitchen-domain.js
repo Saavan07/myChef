@@ -24,6 +24,7 @@ function remainingEntries(plan) {
   return plan.entries.filter((e) => !completeEntry(plan, e.id));
 }
 function ensureRemainingMealsMatch(plan, recipes, user) {
+  user = d.forPlan(user, plan);
   d.preferences(user, recipes);
   if (
     remainingEntries(plan)
@@ -197,8 +198,9 @@ function finishDinner(user, plan, entryId, payload, recipes) {
   d.checkVersion(plan, payload.version);
   checkPantry(user, payload.pantry_revision);
   const recipe = recipes.find((r) => r.id === entry.recipe_id);
-  d.preferences(user, recipes);
-  if (!recipe || !d.eligible(recipe, user, plan.max_minutes))
+  const prefs = d.forPlan(user, plan);
+  d.preferences(prefs, recipes);
+  if (!recipe || !d.eligible(recipe, prefs, plan.max_minutes))
     throw new d.InputError(
       "This dinner no longer matches your saved settings. Change it before recording cooking.",
       422,

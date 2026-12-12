@@ -1,6 +1,7 @@
 const { createHash } = require("node:crypto");
 const d = require("./meal-domain");
 const k = require("./kitchen-domain");
+const m = require("./market");
 const { schema } = require("./assistant-provider");
 
 const hash = (value) =>
@@ -66,11 +67,16 @@ function revision(user, plan, all) {
     restrictions: user.dietary_restrictions,
     pantry: user.pantry,
     favorites: user.favorites,
+    prices: user.kitchen?.prices,
+    filters: plan.filters,
+    store: plan.store,
+    extras: user.shopping_list_items,
     recipes: all,
   });
 }
 
 function context(user, plan, all, localDate) {
+  user = d.forPlan(user, plan);
   const candidates = d.matchingRecipes(all, user, plan.max_minutes);
   return {
     local_date: localDate,
@@ -167,7 +173,7 @@ function apply(user, plan, all, input, rawIntent, expectedRevision) {
   d.checkVersion(plan, input.version);
   if (revision(user, plan, all) !== expectedRevision)
     throw new d.InputError(
-      "Your plan, pantry or dietary settings changed while the assistant was thinking. Review the latest plan and send a new request.",
+      "Your plan, pantry, prices or dietary settings changed while the assistant was thinking. Review the latest plan and send a new request.",
       409,
     );
   const intent = validateIntent(rawIntent);
@@ -204,6 +210,7 @@ function apply(user, plan, all, input, rawIntent, expectedRevision) {
         "A reserved portion of this dinner is already finished, so this batch cannot be changed.",
         409,
       );
+    user = d.forPlan(user, plan);
     const additional = d.preferences(
       {
         dietary_preferences: [
@@ -244,20 +251,19 @@ function apply(user, plan, all, input, rawIntent, expectedRevision) {
           ) &&
           (!intent.recipe_id || r.id === intent.recipe_id),
       );
-    if (!candidates.length) {
+    const selected = m.ranked(
+      candidates,
+      user,
+      m.replacementOptions(user, plan, entry, all),
+    )[0]?.recipe;
+    if (!selected) {
       result = {
         status: "no_match",
         message:
-          "I couldn't find a different dinner that meets all of your request and saved dietary settings in this recipe collection. Your plan was kept. Try another ingredient or allow more time within your plan's limit.",
+          "I couldn't find a different dinner that meets your request, dietary settings and store availability in this recipe collection. Your plan was kept. Try another ingredient or allow more time within your plan's limit.",
         changed: [],
       };
     } else {
-      const selected = d.chooseRecipe(
-        candidates,
-        user,
-        plan.recipe_ids,
-        entry.recipe_id,
-      );
       const affected = plan.entries.filter(
         (e) => e.id === entry.id || e.source_entry_id === entry.id,
       );

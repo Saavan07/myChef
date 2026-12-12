@@ -1196,8 +1196,24 @@ var myChefRules = (() => {
       }
       var round = (n) => Math.round((n + Number.EPSILON) * 1e6) / 1e6;
       function formatItem(item) {
-        const qty = Number(item.quantity.toFixed(3));
-        return `${qty} ${item.unit === "count" ? "" : `${item.unit} `}${item.name}`;
+        const qty = Number(item.quantity.toFixed(item.quantity < 1e-3 ? 6 : 3));
+        if (item.unit === "count") {
+          const name = qty <= 1 ? item.name : ["sweet potato", "tomato"].includes(item.name) ? item.name + "es" : [
+            "egg",
+            "banana",
+            "carrot",
+            "onion",
+            "cucumber",
+            "tortilla",
+            "avocado",
+            "bell pepper",
+            "corn tortilla",
+            "corn taco shell"
+          ].includes(item.name) ? item.name + "s" : item.name;
+          return qty + " " + name;
+        }
+        const unit2 = item.unit + (qty > 1 && ["cup", "slice", "can", "clove"].includes(item.unit) ? "s" : "");
+        return qty + " " + unit2 + (["slice", "can", "clove", "cup", "tbsp", "tsp"].includes(item.unit) ? " of " : " ") + item.name;
       }
       function ingredientKey(item) {
         return `${normalizeName(item.name)}|${units[normalizeUnit(item.unit)]?.[0] || item.unit}`;
@@ -1289,6 +1305,17 @@ var myChefRules = (() => {
         return {
           dietary_preferences: [...new Set(selected)],
           dietary_restrictions: restrictions
+        };
+      }
+      function forPlan(user, plan) {
+        if (!plan?.filters) return user;
+        const union = (key) => [
+          .../* @__PURE__ */ new Set([...user[key] || [], ...plan.filters[key] || []])
+        ];
+        return {
+          ...user,
+          dietary_preferences: union("dietary_preferences"),
+          dietary_restrictions: union("dietary_restrictions")
         };
       }
       function matchesDiet(recipe, user) {
@@ -1438,7 +1465,11 @@ var myChefRules = (() => {
           );
         if (entry.locked)
           throw new InputError("Unlock this dinner before swapping it.", 409);
-        const candidates = matchingRecipes(recipes, user, plan.max_minutes);
+        const candidates = matchingRecipes(
+          recipes,
+          forPlan(user, plan),
+          plan.max_minutes
+        );
         const recipe = auto ? chooseRecipe(candidates, user, plan.recipe_ids, entry.recipe_id) : candidates.find((r) => r.id === payload.new_recipe_id);
         if (!recipe)
           throw new InputError(
@@ -1519,6 +1550,7 @@ var myChefRules = (() => {
         ingredientKey,
         addPantry,
         preferences,
+        forPlan,
         matchesDiet,
         eligible,
         matchingRecipes,
@@ -1564,6 +1596,7 @@ var myChefRules = (() => {
         return plan.entries.filter((e) => !completeEntry(plan, e.id));
       }
       function ensureRemainingMealsMatch(plan, recipes, user) {
+        user = d.forPlan(user, plan);
         d.preferences(user, recipes);
         if (remainingEntries(plan).filter((e) => e.kind === "cook").some(
           (e) => !d.eligible(
@@ -1714,8 +1747,9 @@ var myChefRules = (() => {
         d.checkVersion(plan, payload.version);
         checkPantry(user, payload.pantry_revision);
         const recipe = recipes.find((r) => r.id === entry.recipe_id);
-        d.preferences(user, recipes);
-        if (!recipe || !d.eligible(recipe, user, plan.max_minutes))
+        const prefs = d.forPlan(user, plan);
+        d.preferences(prefs, recipes);
+        if (!recipe || !d.eligible(recipe, prefs, plan.max_minutes))
           throw new d.InputError(
             "This dinner no longer matches your saved settings. Change it before recording cooking.",
             422
@@ -2007,6 +2041,36 @@ var myChefRules = (() => {
           return { recipe, facts, rank, reasons };
         }).filter((x) => !x.facts.unavailable).sort((a, b) => b.rank - a.rank || a.recipe.id.localeCompare(b.recipe.id));
       }
+      function replacementOptions(user, plan, target, all) {
+        let stock = user.pantry;
+        let budget = plan.budget_cents ?? null;
+        const used = [];
+        if (budget != null)
+          budget -= quote(
+            user.shopping_list_items || [],
+            user.kitchen?.prices || [],
+            plan.store
+          ).cents;
+        for (const e of plan.entries) {
+          if (e.kind !== "cook" || e.id === target.id) continue;
+          used.push(e.recipe_id);
+          if (plan.completions?.[e.id]) continue;
+          const dish = all.find((r) => r.id === e.recipe_id);
+          if (!dish) continue;
+          const facts = evaluate(dish, user, e.servings, stock, plan.store);
+          stock = facts.stock;
+          if (budget != null) budget -= facts.missing_cents || 0;
+        }
+        return {
+          stock,
+          budget,
+          used,
+          store: plan.store,
+          cuisines: plan.cuisines,
+          goal: plan.goal,
+          servings: target.servings
+        };
+      }
       var goals = ["balanced", "quick", "budget", "pantry", "protein"];
       function generate(payload, user, all, history = []) {
         const plan = d.generatePlan(payload, user, all);
@@ -2028,7 +2092,11 @@ var myChefRules = (() => {
             422
           );
         const used = [];
-        let stock = user.pantry, remaining = budget;
+        let stock = user.pantry, remaining = budget == null ? null : budget - quote(
+          user.shopping_list_items || [],
+          user.kitchen?.prices || [],
+          store
+        ).cents;
         const cook = plan.entries.filter((e) => e.kind === "cook");
         for (const [index, entry] of cook.entries()) {
           const proposed = payload.recipe_ids?.[index] || !index && pinned;
@@ -2060,12 +2128,19 @@ var myChefRules = (() => {
         return d.syncPlan(plan);
       }
       function replan(plan, user, all, history = []) {
+        user = d.forPlan(user, plan);
         const candidates = d.matchingRecipes(all, user, plan.max_minutes);
         const cooking = plan.entries.filter((e) => e.kind === "cook");
         const open = cooking.filter((e) => !plan.completions?.[e.id] && !e.locked);
         const used = cooking.filter((e) => !open.includes(e)).map((e) => e.recipe_id);
         const recent = history.filter((h) => h.kind === "cook").map((h) => h.recipe_id);
         let stock = user.pantry, budget = plan.budget_cents ?? null;
+        if (budget != null)
+          budget -= quote(
+            user.shopping_list_items || [],
+            user.kitchen?.prices || [],
+            plan.store
+          ).cents;
         function reserve(facts) {
           stock = facts.stock;
           if (budget != null) budget -= facts.missing_cents || 0;
@@ -2143,6 +2218,7 @@ var myChefRules = (() => {
         quote,
         evaluate,
         ranked,
+        replacementOptions,
         generate,
         replan,
         details,
@@ -3521,9 +3597,9 @@ var myChefRules = (() => {
           })
         );
       }
-      async function history(user, db) {
+      async function history(user, db, { complete = false } = {}) {
         const [rows] = await db.execute(
-          "SELECT record FROM meal_archive WHERE user_id=? ORDER BY recorded_at DESC LIMIT 500",
+          "SELECT record FROM meal_archive WHERE user_id=? ORDER BY recorded_at DESC" + (complete ? "" : " LIMIT 500"),
           [user.id]
         );
         const [photos] = await db.execute(
@@ -3585,6 +3661,7 @@ var myChefRules = (() => {
       var m = require_market();
       var s = require_recipe_studio();
       function shopping(user, plan, all) {
+        user = d.forPlan(user, plan);
         const warnings = k.remainingEntries(plan).filter(
           (e) => e.kind === "cook" && !d.eligible(
             all.find((r) => r.id === e.recipe_id) || { ingredients: [] },
@@ -3634,6 +3711,11 @@ var myChefRules = (() => {
         const all = [...recipes];
         const plans = user.meal_plans.filter((p) => p.entries);
         const plan = plans.find((p) => p.id === selected) || plans.at(-1);
+        const prefs = d.forPlan(user, plan);
+        const explained = (recipe) => ({
+          ...m.explain(recipe, user, plan?.servings || 1, plan?.store),
+          fits_plan: d.matchesDiet(recipe, prefs)
+        });
         const prices = user.kitchen.prices;
         const eligible = m.ranked(
           all.filter((r) => d.eligible(r, user)),
@@ -3649,7 +3731,7 @@ var myChefRules = (() => {
         let list = null;
         if (plan) {
           try {
-            d.preferences(user, all);
+            d.preferences(prefs, all);
             list = shop(plan, user, all);
           } catch (error) {
             if (!(error instanceof d.InputError)) throw error;
@@ -3680,10 +3762,8 @@ var myChefRules = (() => {
           favorites: user.favorites,
           manual: user.shopping_list_items,
           prices,
-          recipes: all.map(
-            (r) => m.explain(r, user, plan?.servings || 1, plan?.store)
-          ),
-          variants: s.variants(all).filter((r) => d.eligible(r, user)).map((r) => m.explain(r, user, plan?.servings || 1, plan?.store)),
+          recipes: all.map(explained),
+          variants: s.variants(all).filter((r) => d.eligible(r, user)).map(explained),
           recommendations: eligible.slice(0, 10).map((x) => ({ id: x.recipe.id, reasons: x.reasons })),
           plans: plans.map((p) => ({
             id: p.id,
@@ -3722,8 +3802,9 @@ var myChefRules = (() => {
         if (!recipe?.base_servings)
           throw new d.InputError("Recipe not available for guided cooking.", 409);
         const completion = k.completeEntry(plan, entry.id);
-        if (!completion) d.preferences(user, all);
-        if (!completion && !d.eligible(recipe, user, plan.max_minutes))
+        const prefs = d.forPlan(user, plan);
+        if (!completion) d.preferences(prefs, all);
+        if (!completion && !d.eligible(recipe, prefs, plan.max_minutes))
           throw new d.InputError(
             "This dinner no longer matches your dietary settings. Swap it before cooking.",
             422
@@ -3860,12 +3941,399 @@ var myChefRules = (() => {
     }
   });
 
+  // backend/kitchen-requests.js
+  var require_kitchen_requests = __commonJS({
+    "backend/kitchen-requests.js"(exports, module) {
+      "use strict";
+      var { createHash, randomUUID } = require_crypto();
+      var d = require_meal_domain();
+      var m = require_market();
+      var k = require_kitchen_core();
+      var { ingredient } = require_seedRecipes();
+      var hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+      var answer = (message) => ({ action: "answer", message, recipes: [] });
+      var dollar = (n) => "$" + (n / 100).toFixed(2);
+      var knownFoods = /* @__PURE__ */ new Set([
+        ...Object.keys(require_foods()),
+        ...Object.keys(d.families)
+      ]);
+      var withSpace = (line, phrase) => (" " + line + " ").includes(" " + phrase + " ");
+      var counts = "zero one two three four five six seven eight nine ten eleven twelve".split(
+        " "
+      );
+      function normalizeCounts(text) {
+        return text.replace(
+          /\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/g,
+          (match) => String(counts.indexOf(match))
+        );
+      }
+      function stamp(result, user, plan) {
+        if (!["draft", "swap", "extra"].includes(result.action)) return result;
+        const signature = hash([
+          result,
+          user.dietary_preferences,
+          user.dietary_restrictions,
+          user.pantry,
+          user.shopping_list_items,
+          user.kitchen?.prices,
+          plan?.id,
+          plan?.version,
+          plan?.checked,
+          plan?.progress
+        ]);
+        return { ...result, proposal_id: signature };
+      }
+      function summarize(list) {
+        return {
+          total_cents: list.estimate?.unpriced ? null : list.estimate?.cents ?? null,
+          count: list.shopping_list_items.length,
+          items: list.shopping_list_items.map((i) => d.formatItem(i)),
+          unpriced: list.estimate?.unpriced || 0
+        };
+      }
+      function difference(before, after) {
+        if (after.warnings.length)
+          return { message: after.warnings[0], added: [], removed: [], changed: [] };
+        const valid = before.warnings.length === 0;
+        const { total_cents: old } = summarize(before), { total_cents: next } = summarize(after);
+        const map = (list) => new Map(
+          list.shopping_list_items.filter((i) => !i.manual).map((i) => [d.ingredientKey(i), i])
+        );
+        const a = map(before), b = map(after);
+        const added = [], removed = [], changed = [];
+        for (const [id, item] of b) {
+          const prev = a.get(id);
+          if (!prev) added.push(d.formatItem(item));
+          else if (Math.abs(m.convert(prev, item.unit) - item.quantity) > 1e-6)
+            changed.push(d.formatItem(prev) + " to " + d.formatItem(item));
+        }
+        for (const [id, item] of a) if (!b.has(id)) removed.push(d.formatItem(item));
+        const delta = old != null && next != null && valid ? next - old : null;
+        const note = next == null ? "Some items have no price." : "Estimated list " + dollar(next) + "." + (delta ? " " + dollar(Math.abs(delta)) + (delta < 0 ? " less." : " more.") : "");
+        return {
+          added,
+          removed,
+          changed,
+          message: (valid ? "" : "Restores your list. ") + note,
+          total_cents: next,
+          delta_cents: delta
+        };
+      }
+      function previewChanges(user, plan, entry, ideas, all) {
+        const before = k.shop(plan, user, all);
+        return ideas.map((idea) => {
+          const copy = structuredClone(plan);
+          d.swapPlan(
+            copy,
+            { entry_id: entry.id, version: copy.version, new_recipe_id: idea.id },
+            user,
+            all
+          );
+          const after = k.shop(copy, user, all);
+          return { ...idea, changes: difference(before, after) };
+        });
+      }
+      function extraRequest(raw, user, plan, all) {
+        if (!/^(?:please )?(?:add|put|buy|pick up)\b/.test(raw)) return null;
+        if (!plan)
+          return answer(
+            "Create a dinner plan before adding an extra to your shopping list."
+          );
+        const input = normalizeCounts(raw).replace(/^(?:please )?(?:add|put|buy|pick up) /, "").replace(
+          / (?:to|on|onto) (?:my |the |our )?(?:shopping |grocery )?list$/,
+          ""
+        );
+        const match = input.match(/^(\d{1,5}(?:\.\d{1,3})?|\d{1,2}\/\d{1,2}) (.+)$/);
+        const example = () => answer(
+          'Give me one measured ingredient, such as "Add 2 cups of rice to my list". Use Shopping to enter other extras.'
+        );
+        if (!match) return example();
+        const [n, den = 1] = match[1].split("/").map(Number);
+        let rest = match[2], unit2 = "count";
+        const first = d.normalizeUnit(rest.split(" ")[0]);
+        if (Object.hasOwn(d.units, first)) {
+          unit2 = first;
+          rest = rest.split(" ").slice(1).join(" ").replace(/^of /, "");
+        }
+        const name = d.normalizeName(rest);
+        if (!m.food(name) || !Number.isFinite(n / den) || n / den < 1e-3 || n / den > 1e5)
+          return example();
+        const tagged = ingredient(name, n / den, unit2);
+        const tags = tagged.allergens;
+        const meat = [
+          "chicken breast",
+          "ground beef",
+          "turkey",
+          "ground turkey",
+          "caesar dressing",
+          "salmon",
+          "shrimp"
+        ].includes(name);
+        const labels = [];
+        if (!meat) labels.push("vegetarian");
+        if (!meat && !["egg", "dairy", "milk"].some((tag) => tags.includes(tag)) && name !== "honey")
+          labels.push("vegan");
+        if (!tags.includes("wheat") && !tags.includes("gluten"))
+          labels.push("gluten-free");
+        if (!d.matchesDiet(
+          { base_servings: 1, dietary_tags: labels, ingredients: [tagged] },
+          user
+        ))
+          return answer(
+            "That item conflicts with your dietary settings. Your shopping list is unchanged."
+          );
+        const list = k.shop(plan, user, all);
+        if (list.warnings.length) return answer(list.warnings[0]);
+        const item = d.ingredient(tagged);
+        const price = m.price(item, user.kitchen.prices, plan.store);
+        if (price.unavailable)
+          return answer(
+            "Your selected store is marked out of that item. Check your price book."
+          );
+        return stamp(
+          {
+            action: "extra",
+            message: "Add " + d.formatItem(item) + " as an extra?" + (price.cents == null ? " No matching price." : " About " + dollar(price.cents) + " at " + (price.source === "example" ? "example prices" : "your recorded price") + ".") + " Extras appear on every plan until bought or removed. Check the package for allergens.",
+            item,
+            recipes: []
+          },
+          user,
+          plan
+        );
+      }
+      function draftRequest(raw, user, plan, all, today, history) {
+        if (!/^(?:please )?(?:plan\b|(?:create|make|build) (?:me )?(?:a |my )?(?:meal plan|week|\d+\b))/.test(
+          normalizeCounts(raw)
+        ))
+          return null;
+        const unsupported = () => answer(
+          'Try "Plan 5 vegan dinners for 2 under $35 with leftovers". I can also use a start day, minutes per meal or a specific ingredient to skip.'
+        );
+        let input = normalizeCounts(raw).replace(/^please /, "").replace(/gluten free/g, "gluten-free").replace(
+          /,\s*(?=(?:no|avoid|without|excluding|starting|with|under|for|in|on)\b)/g,
+          " "
+        ).replace(/(\d+)[- ](days?|nights?|dinners?)\b/g, "$1 $2").replace(/\s+/g, " ").trim();
+        if (/(?:^|\s)(?:-|\+)\s*(?:\d|\$)|\d\s*-\s*\d+(?![\d-])\b/.test(
+          input.replace(/\b20\d\d-\d\d-\d\d\b/g, "")
+        ) || /\b(?:\d+(?:\.\d+)?)\s*(?:to|through)\s*\d+/.test(input))
+          return unsupported();
+        if (/\b(?:keto|paleo|halal|kosher|pescatarian|sodium|calories?|diabetic|diabetes|low carb|low fat|low sugar|\S+-free)\b/.test(
+          input.replaceAll("gluten-free", "")
+        ))
+          return unsupported();
+        if (/\b(?:or|except|only|breakfast|lunch|instead|change|swap|my current|edit|replace|replan)\b/.test(
+          input
+        ))
+          return unsupported();
+        if ((input.match(/\bleftovers?\b/g) || []).length > 1) return unsupported();
+        input = input.replace(/\b(?:no|without) leftovers?\b/, "").trim();
+        const leftovers = /\bleftovers?\b/.test(input);
+        const minutes = input.match(
+          /\b(under |less than |within |at most |in )?(\d{1,3})[ -](?:min|mins|minutes?)\b/
+        );
+        const max = minutes ? Number(minutes[2]) - Number(["under ", "less than "].includes(minutes[1])) : 30;
+        if (max < 10 || max > 120)
+          return answer("Choose a time between 10 and 120 minutes per dinner.");
+        const price = input.match(/\$\s?(\d+(?:\.\d{1,2})?)(?![\d.])/) || input.match(/\b(\d+(?:\.\d{1,2})?) dollars?\b/);
+        const budget = price ? Math.round(Number(price[1]) * 100) : null;
+        if (input.includes("$") && !price?.[0].includes("$") || price && !budget || budget > 1e6 || /\bper (person|meal|day|dinner)\b/.test(input) && price)
+          return answer(
+            "Use one grocery target for the plan, like $35. It guides choices and isn't a guaranteed checkout price."
+          );
+        const explicit = input.match(/\b20\d\d-\d\d-\d\d\b/);
+        let size = input;
+        for (const x of [minutes, price, explicit])
+          if (x) size = size.replace(x[0], " ");
+        size = size.replace(/\s+/g, " ").trim();
+        const dayMatch = size.match(
+          /\b(\d+) (?:(?:quick|fast|easy|cheap|affordable|budget|vegan|vegetarian|gluten-free|high protein|italian|east asian|south asian|mexican|mediterranean|weeknight) )*(?:dinners?|days?|nights?|meals?)\b/
+        );
+        if (dayMatch) size = size.replace(dayMatch[0], " ");
+        const peopleMatch = size.match(/\b(?:for |serves? )(\d+)\b/) || size.match(/\b(\d+) (?:servings?|people|portions?)\b/);
+        const days = Number(
+          dayMatch?.[1] ?? (/\b(?:dinner|meal tonight)\b/.test(input) ? 1 : 5)
+        );
+        const servings = Number(peopleMatch?.[1] ?? plan?.servings ?? 2);
+        if (!(days >= 1 && days <= 7 && servings >= 1 && servings <= 8))
+          return answer("Choose 1 to 7 dinners for 1 to 8 people.");
+        const goal = /\b(cheap|cheapest|affordable|budget)\b/.test(input) || budget != null ? "budget" : /\bprotein\b/.test(input) ? "protein" : /\b(quick|fast|easy)\b/.test(input) ? "quick" : input.includes("pantry") ? "pantry" : "balanced";
+        const diets = d.diets.filter((t) => withSpace(input, t));
+        const avoid = [
+          ...input.matchAll(
+            /\b(?:without|no|exclude|excluding|avoid|skip) (.+?)(?= for | under | in | with | starting | on | within | and (?:without|no|exclude|avoid|skip) |$)/g
+          )
+        ];
+        const excluded = avoid.flatMap(
+          (x) => x[1].split(/(?: and |,\s*)/).map(d.normalizeName)
+        );
+        if (excluded.some(
+          (name) => !knownFoods.has(name) && !Object.hasOwn(d.exclusionGroups, name)
+        ))
+          return answer(
+            "I couldn't verify that exclusion. Choose an ingredient or group in dietary settings before planning."
+          );
+        const normalized = d.preferences(
+          {
+            dietary_preferences: [
+              .../* @__PURE__ */ new Set([...user.dietary_preferences, ...diets])
+            ],
+            dietary_restrictions: [
+              .../* @__PURE__ */ new Set([...user.dietary_restrictions, ...excluded])
+            ]
+          },
+          all
+        );
+        const prefs = { ...user, ...normalized };
+        const cuisines = Object.keys(m.cuisines).filter(
+          (t) => withSpace(input, t.toLowerCase())
+        );
+        const weekdays = "sunday monday tuesday wednesday thursday friday saturday".split(" ");
+        const selected = weekdays.filter((w) => withSpace(input, w));
+        const occurrences = input.match(
+          /\b(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|tomorrow|today|tonight|20\d\d-\d\d-\d\d)\b/g
+        ) || [];
+        if (occurrences.length > 1)
+          return answer("Give me one start date for the plan.");
+        let start = today;
+        if (explicit) start = d.dateString(explicit[0]);
+        else if (/\btomorrow\b/.test(input))
+          start = new Date(today.getTime() + 864e5);
+        else if (selected.length) {
+          const away = (weekdays.indexOf(selected[0]) - today.getUTCDay() + 7) % 7;
+          start = new Date(
+            today.getTime() + 864e5 * (away || (input.includes("next ") ? 7 : 0))
+          );
+        }
+        if (start < today) return answer("Choose today or a later start date.");
+        let remainder = input;
+        for (const x of avoid) remainder = remainder.replace(x[0], "");
+        for (const x of [minutes, price, explicit])
+          if (x) remainder = remainder.replace(x[0], "");
+        for (const v of [
+          ...diets,
+          ...cuisines.map((t) => t.toLowerCase()),
+          ...selected
+        ])
+          remainder = remainder.replaceAll(v, "");
+        remainder = remainder.replace(
+          /\b(?:please|plan|me|a|the|my|our|week|weeknight|of|build|new|create|make|dinners?|meals?|nights?|days?|for|to|people|servings?|portions?|serves?|under|with|and|using|use|pantry|leftovers?|up|in|each|per|at|most|within|quick|fast|easy|cheap|affordable|budget|cheapest|high|protein|on|starting|start|next|today|tonight|tomorrow)\b/g,
+          ""
+        ).replace(/[,\s-]/g, "");
+        if (dayMatch) remainder = remainder.replace(dayMatch[1], "");
+        if (peopleMatch) remainder = remainder.replace(peopleMatch[1], "");
+        if (remainder) return unsupported();
+        const params = {
+          start_date: start.toISOString().slice(0, 10),
+          days,
+          servings,
+          max_minutes: max,
+          leftovers: days > 1 && leftovers,
+          goal,
+          cuisines,
+          budget_cents: budget,
+          store: plan?.store || null
+        };
+        const candidate = m.generate(params, prefs, all, history);
+        const quote = summarize(k.shop(candidate, prefs, all));
+        const filters = [...diets, ...excluded.map((t) => "no " + t), ...cuisines];
+        const draft = {
+          ...params,
+          recipe_ids: candidate.entries.filter((e) => e.kind === "cook").map((e) => e.recipe_id),
+          dates: candidate.entries.map(({ date, kind, recipe_id }) => ({
+            date,
+            kind,
+            recipe_id
+          })),
+          quote,
+          filters,
+          preferences: {
+            dietary_preferences: diets,
+            dietary_restrictions: [...new Set(excluded)]
+          }
+        };
+        const message = (days === 1 ? "Here's one dinner" : "Here are " + days + " dinners") + " for " + servings + (servings === 1 ? " person. " : " people. ") + (filters.length ? "I used these filters for this plan only (" + filters.join(", ") + "). " : "") + "Your saved preferences stay the same.";
+        return stamp({ action: "draft", message, recipes: [], draft }, user, plan);
+      }
+      function confirm(payload, user, all, history, preview) {
+        const { operation_id: id, proposal_id: proposal } = payload;
+        if (typeof id !== "string" || typeof proposal !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) || !/^[0-9a-f]{64}$/.test(proposal))
+          throw new d.InputError("Ask again for a new preview.");
+        const key = hash([
+          proposal,
+          payload.recipe_id,
+          payload.message,
+          payload.local_date,
+          payload.plan_id
+        ]);
+        const receipts = user.kitchen.helper_receipts || [];
+        const existing = receipts.find((item) => item.id === id);
+        if (existing) {
+          if (existing.key !== key)
+            throw new d.InputError(
+              "Start a new request before applying a different change.",
+              409
+            );
+          return { ...existing.result, replayed: true };
+        }
+        const plan = payload.plan_id ? d.planFrom(user, payload.plan_id) : null;
+        const result = preview(payload, user, plan, all, history);
+        if (result.proposal_id !== proposal)
+          throw new d.InputError(
+            "Your kitchen changed since this preview. Ask again to see the latest choices.",
+            409
+          );
+        let planId = plan?.id;
+        if (result.action === "draft") {
+          if (user.meal_plans.length >= 100)
+            throw new d.InputError("Remove an older plan before adding another.");
+          const { preferences } = result.draft;
+          const scoped = d.forPlan(user, { filters: preferences });
+          const created = m.generate(result.draft, scoped, all, history);
+          if (preferences.dietary_preferences.length || preferences.dietary_restrictions.length)
+            created.filters = preferences;
+          user.meal_plans.push(created);
+          planId = created.id;
+        } else if (result.action === "swap" && plan && result.recipes.some((r) => r.id === payload.recipe_id)) {
+          d.swapPlan(
+            plan,
+            {
+              version: result.version,
+              entry_id: result.entry_id,
+              new_recipe_id: payload.recipe_id
+            },
+            user,
+            all
+          );
+        } else if (result.action === "extra" && plan) {
+          if (user.shopping_list_items.length >= 100)
+            throw new d.InputError("Remove some extra items first.");
+          user.shopping_list_items.push({ ...result.item, id: randomUUID() });
+        } else throw new d.InputError("Choose one of the previewed actions.", 422);
+        const receipt = { plan_id: planId, action: result.action };
+        user.kitchen.helper_receipts = [
+          ...receipts,
+          { id, key, result: receipt }
+        ].slice(-32);
+        return receipt;
+      }
+      module.exports = {
+        stamp,
+        previewChanges,
+        extraRequest,
+        draftRequest,
+        confirm,
+        difference
+      };
+    }
+  });
+
   // backend/local-helper.js
   var require_local_helper = __commonJS({
     "backend/local-helper.js"(exports, module) {
       "use strict";
       var d = require_meal_domain();
       var m = require_market();
+      var requests = require_kitchen_requests();
       function lower(text) {
         return text.toLowerCase().trim().replace(/[?.!,]/g, " ").replace(/\s+/g, " ").trim();
       }
@@ -3875,7 +4343,7 @@ var myChefRules = (() => {
       function findMatch(text, words2) {
         return [...words2].sort((a, b) => b.length - a.length).find((word) => (" " + text + " ").includes(" " + word + " "));
       }
-      function local(payload, user, plan, all) {
+      function local(payload, user, plan, all, history = []) {
         const input = lower(d.text(payload.message, "Request", 300));
         d.preferences(user, all);
         const today = d.dateString(payload.local_date), tomorrow = new Date(today.getTime() + 864e5).toISOString().slice(0, 10);
@@ -3892,6 +4360,10 @@ var myChefRules = (() => {
           return dialog(
             "I can't verify safety or medical suitability. Check ingredients, packaging and handling. I won't change your plan."
           );
+        const raw = payload.message.trim().toLowerCase().replace(/[?.!]+$/g, "").replace(/\s+/g, " ");
+        const direct = requests.extraRequest(raw, d.forPlan(user, plan), plan, all) || requests.draftRequest(raw, user, plan, all, today, history);
+        if (direct) return direct;
+        if (matches.length || swap) user = d.forPlan(user, plan);
         if (!swap && /\b(shopping|groceries|buy|list)\b/.test(input)) {
           if (!plan) return dialog("Create a plan to build your grocery list.");
           const list = require_kitchen_core().shop(plan, user, all);
@@ -4000,10 +4472,9 @@ var myChefRules = (() => {
           );
         const servings = target?.servings || plan?.servings || 1;
         const candidates = m.ranked(pool, user, {
+          ...target ? m.replacementOptions(user, plan, target, all) : { used: plan?.recipe_ids || [], store: plan?.store },
           goal,
-          servings,
-          store: plan?.store,
-          used: plan?.recipe_ids || []
+          servings
         });
         if (!candidates.length)
           return dialog(
@@ -4015,13 +4486,17 @@ var myChefRules = (() => {
           missing_cents: x.facts.missing_cents,
           servings
         }));
-        return {
-          action: target ? "swap" : "suggest",
-          entry_id: target?.id,
-          version: plan?.version,
-          message: target ? "Pick a replacement for " + current.name + " on " + target.date + ". Your shopping list and any linked leftovers will update together." : "These ideas fit your saved settings. Choose one to see ingredients and steps.",
-          recipes: result
-        };
+        return requests.stamp(
+          {
+            action: target ? "swap" : "suggest",
+            entry_id: target?.id,
+            version: plan?.version,
+            message: target ? "Pick a replacement for " + current.name + " on " + target.date + ". Your shopping list and any linked leftovers will update together." : "These ideas fit your saved settings. Choose one to see ingredients and steps.",
+            recipes: target ? requests.previewChanges(user, plan, target, result, all) : result
+          },
+          user,
+          plan
+        );
       }
       module.exports = { local };
     }
@@ -4339,7 +4814,16 @@ var myChefRules = (() => {
             body,
             user,
             body.plan_id ? d.planFrom(user, body.plan_id) : null,
-            all
+            all,
+            history(user)
+          );
+        if (path === "/companion/apply")
+          return require_kitchen_requests().confirm(
+            body,
+            user,
+            all,
+            history(user),
+            local
           );
         if (path === "/studio/suggest") return s.suggest(body, user, all);
         if (path === "/studio/preview") return s.preview(body, user, all);

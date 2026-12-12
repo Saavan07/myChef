@@ -2,13 +2,24 @@ import Foundation
 
 // A configured HTTPS host is optional. Local-only release builds never contact
 // a test server. Simulator development uses the same API as the browser.
+private final class DirectRequest: NSObject, URLSessionTaskDelegate {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+    completionHandler: @escaping @Sendable (URLRequest?) -> Void
+  ) {
+    completionHandler(nil)
+  }
+}
 final class ConnectedKitchen {
+  private let directRequest = DirectRequest()
   let server: URL?
   private let session: URLSession
   static var configuredServer: URL? {
     let raw = Bundle.main.object(forInfoDictionaryKey: "MYCHEF_SERVER_URL") as? String ?? ""
     if let url = URL(string: raw), url.scheme == "https", url.host != nil, url.user == nil,
-      url.password == nil, url.query == nil, url.fragment == nil
+      url.password == nil, url.query == nil, url.fragment == nil,
+      url.path.isEmpty || url.path == "/"
     {
       return url
     }
@@ -33,7 +44,7 @@ final class ConnectedKitchen {
   ) async throws -> Data {
     guard let server, path.hasPrefix("/"), !path.hasPrefix("//"),
       let url = URL(string: path, relativeTo: server)?.absoluteURL, url.host == server.host,
-      url.scheme == server.scheme
+      url.scheme == server.scheme, url.port == server.port, url.user == nil, url.password == nil
     else {
       throw KitchenError("This version uses a private kitchen on your iPhone.")
     }
@@ -46,7 +57,9 @@ final class ConnectedKitchen {
     }
     let data: Data
     let response: URLResponse
-    do { (data, response) = try await session.data(for: request) } catch let error as URLError
+    do {
+      (data, response) = try await session.data(for: request, delegate: directRequest)
+    } catch let error as URLError
       where error.code == .cancelled
     { throw CancellationError() } catch {
       throw KitchenError(
@@ -62,10 +75,10 @@ final class ConnectedKitchen {
     return data
   }
   func forgetSession() {
-    guard let server else { return }
-    for cookie in HTTPCookieStorage.shared.cookies(for: server) ?? []
+    guard let server, let jar = session.configuration.httpCookieStorage else { return }
+    for cookie in jar.cookies(for: server) ?? []
     where cookie.name == "mychef_session" {
-      HTTPCookieStorage.shared.deleteCookie(cookie)
+      jar.deleteCookie(cookie)
     }
   }
 }

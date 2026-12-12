@@ -133,6 +133,47 @@ import XCTest
     let removed = try await store.device.image(second)
     XCTAssertNil(removed)
   }
+  func testOfflineHelperDraftAndReceiptStayValidAcrossRelaunch() async throws {
+    var fields: [String: Any] = [
+      "local_date": day, "message": "Plan 5 vegan dinners for 2 under $35 with leftovers",
+    ]
+    let preview: Suggestion = try await store.request("/companion", method: "POST", fields: fields)
+    let draft = try XCTUnwrap(preview.draft)
+    XCTAssertEqual(draft.budgetCents, 3500)
+    XCTAssertEqual(draft.dates.count, 5)
+    XCTAssertNil(store.plan)
+    fields["operation_id"] = UUID().uuidString
+    fields["proposal_id"] = try XCTUnwrap(preview.proposalId)
+    let result: PlanCopy = try await store.request(
+      "/companion/apply", method: "POST", fields: fields)
+    store = KitchenStore(storage: Sandbox(root: root), server: ConnectedKitchen(server: nil))
+    await store.start()
+    let receipt: PlanCopy = try await store.request(
+      "/companion/apply", method: "POST", fields: fields)
+    XCTAssertEqual(receipt.planId, result.planId)
+    try await store.refresh(result.planId)
+    let p = try XCTUnwrap(store.plan)
+    XCTAssertEqual(store.kitchen?.plans.count, 1)
+    XCTAssertEqual(p.entries.map { $0.recipeId }, draft.dates.map { $0.recipeId })
+    XCTAssertEqual(store.kitchen?.list?.estimate?.cents, draft.quote.totalCents)
+    XCTAssertEqual(p.filters?.dietaryPreferences, ["vegan"])
+    XCTAssertEqual(store.kitchen?.dietaryPreferences, [])
+    let denied: Suggestion = try await store.request(
+      "/companion", method: "POST",
+      fields: ["message": "Add 2 eggs", "local_date": day, "plan_id": p.id])
+    XCTAssertNil(denied.proposalId)
+    var rice: [String: Any] = [
+      "plan_id": p.id, "local_date": day, "message": "Add 2 cups of rice to my list",
+    ]
+    let extra: Suggestion = try await store.request("/companion", method: "POST", fields: rice)
+    rice["proposal_id"] = try XCTUnwrap(extra.proposalId)
+    rice["operation_id"] = UUID().uuidString
+    try await store.write("/companion/apply", fields: rice)
+    try await store.write("/companion/apply", fields: rice)
+    try await store.refresh()
+    let items = try XCTUnwrap(store.kitchen?.list?.shoppingListItems)
+    XCTAssertEqual(items.filter { $0.manual == true && $0.name == "rice" }.count, 1)
+  }
   func testFailsClosedOnUnreadableState() async throws {
     let bad = Data("{\"schema\":999}".utf8)
     try Sandbox(root: root).write(bad, to: "kitchen.json")

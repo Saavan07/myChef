@@ -280,6 +280,6 @@ function install(app, { readUser, recipes, mutate, assistant = provider }) {
       ),
     );
   });
-  require("./companion").install(app, { readUser, recipes, assistant });
+  require("./companion").install(app, { readUser, recipes, mutate, assistant });
 }
 module.exports = { install, photo, shop };

@@ -49,7 +49,8 @@ struct AppShell: View {
         }
       } else {
         VStack(spacing: 14) {
-          Image("Brand").resizable().frame(width: 70, height: 70)
+          Image("Brand").resizable().frame(width: 70, height: 70).clipShape(
+            RoundedRectangle(cornerRadius: 17))
           Text("myChef").font(.titleFace(.largeTitle)).foregroundStyle(Color.pine)
           if store.busy {
             ProgressView("Opening your kitchen")
@@ -137,7 +138,9 @@ struct TopLine: View {
   @Environment(KitchenStore.self) private var store
   var body: some View {
     HStack(spacing: 10) {
-      Image("Brand").resizable().frame(width: 34, height: 34).accessibilityHidden(true)
+      Image("Brand").resizable().frame(width: 34, height: 34).clipShape(
+        RoundedRectangle(cornerRadius: 8)
+      ).accessibilityHidden(true)
       Text("myChef").font(.titleFace(.title)).tracking(-1.1).foregroundStyle(Color.pine)
       Spacer(minLength: 1)
       Button {
@@ -174,7 +177,8 @@ struct MoreScreen: View {
         }
         Divider()
         NavigationRow(
-          icon: "book.closed", title: "Cooking journal", detail: "\(k.history.count) meals recorded"
+          icon: "book.closed", title: "Cooking journal",
+          detail: k.history.count == 1 ? "1 meal recorded" : "\(k.history.count) meals recorded"
         ) { store.show(.journal) }
         Divider()
         NavigationRow(

@@ -205,7 +205,8 @@ struct TodayScreen: View {
   }
   @ViewBuilder private func metadata(_ r: Recipe, _ e: Entry?) -> some View {
     Label(e?.leftover == true ? "Reheat" : "\(r.prepTimeMinutes) min", systemImage: "clock")
-    Label("\(e?.servings ?? r.baseServings) servings", systemImage: "person.2")
+    let n = e?.servings ?? r.baseServings
+    Label(n == 1 ? "1 serving" : "\(n) servings", systemImage: "person.2")
     if let n = r.nutrition { Label("\(n.kcal) kcal", systemImage: "flame") }
   }
 }
