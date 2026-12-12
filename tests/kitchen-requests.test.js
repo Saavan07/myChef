@@ -323,3 +323,128 @@ test("a measured extra is intentional, deduplicated on retry, and checked agains
   assert.throws(() => half.save(), { status: 409 });
   assert.equal(user.shopping_list_items.length, 1);
 });
+
+function start(user, recipe = "d1", extra = {}) {
+  const p = m.generate(
+    {
+      days: 3,
+      servings: 2,
+      leftovers: true,
+      start_date: today,
+      max_minutes: 35,
+      recipe_id: recipe,
+      ...extra,
+    },
+    user,
+    all,
+  );
+  user.meal_plans.push(p);
+  return p;
+}
+test("a natural ingredient edit previews the measured variation and commits it to both nights only once", () => {
+  const { user, ask } = setup();
+  const plan = start(user);
+  const before = structuredClone(user);
+  const edit = ask("Replace the black beans with pinto beans on Monday", plan);
+  const alt = ask("Use pinto beans instead of black beans tonight", plan);
+  const [idea] = edit.preview.recipes;
+  assert.equal(idea.id, "d1.pinto-beans");
+  assert.equal(alt.preview.recipes[0].id, idea.id);
+  assert.equal(idea.dish.substitution.from, "black beans");
+  assert.equal(idea.servings, 4);
+  assert(idea.changes.added.some((row) => row.includes("pinto beans")));
+  assert(idea.dish.steps.some((s) => /pinto beans/i.test(s.instruction)));
+  assert.deepEqual(user, before);
+  assert.throws(() => edit.save({ recipe_id: "d6.pinto-beans" }), {
+    status: 422,
+  });
+  const receipt = edit.save({ recipe_id: idea.id, dish: { steps: [] } });
+  assert.equal(receipt.plan_id, plan.id);
+  assert.deepEqual(user.kitchen.recipes, [idea.id]);
+  assert.deepEqual(plan.recipe_ids.slice(0, 2), [idea.id, idea.id]);
+  const current = require("../backend/recipe-studio").withKitchen(
+    seedRecipes,
+    user,
+  );
+  assert.equal(
+    k.shop(plan, user, current).estimate.cents,
+    idea.changes.total_cents,
+  );
+  assert(edit.save({ recipe_id: idea.id }).replayed);
+  const undo = local(
+    { local_date: today, message: "Swap pinto beans for black beans tonight" },
+    user,
+    plan,
+    current,
+  );
+  assert.equal(undo.recipes[0].id, "d1");
+});
+test("bowl requests choose matching measured components and substitutions keep the other slots intact", () => {
+  const { user, ask } = setup({ dietary_restrictions: ["peanut", "sesame"] });
+  const request = "a high protein bowl with tofu and spinach in 30 minutes";
+  const ideas = ask("Make me " + request);
+  assert.equal(ideas.preview.action, "suggest");
+  assert.equal(ideas.preview.recipes.length, 3);
+  for (const { dish } of ideas.preview.recipes) {
+    assert.equal(dish.components.protein, "tofu");
+    assert.equal(dish.components.base, "greens");
+    assert(d.eligible(dish, user, 30));
+  }
+  const plan = start(user);
+  const change = ask("Swap today for " + request, plan);
+  const first = change.preview.recipes[0];
+  change.save({ recipe_id: first.id });
+  const current = require("../backend/recipe-studio").withKitchen(
+    seedRecipes,
+    user,
+  );
+  const result = local(
+    { message: "Swap tofu for chickpeas tonight", local_date: today },
+    user,
+    plan,
+    current,
+  );
+  assert.equal(result.action, "swap");
+  const next = result.recipes[0];
+  assert.deepEqual(next.dish.components, {
+    ...first.dish.components,
+    protein: "chickpeas",
+  });
+  assert(!next.dish.ingredients.some((i) => i.name === "tofu"));
+  assert.equal(
+    k.shop(plan, user, current).estimate.cents,
+    first.changes.total_cents,
+  );
+  assert.equal(plan.recipe_ids[1], first.id);
+});
+test("unsupported ingredient changes and unrecognized dietary requests never become ordinary swaps", () => {
+  const { ask, user } = setup({ dietary_restrictions: ["soy"] });
+  const plan = start(user);
+  const original = structuredClone(user);
+  for (const text of [
+    "Replace black beans with chicken on Monday",
+    "Substitute a dragon for black beans today",
+    "Use peanuts instead of rice today",
+    "Make a bowl with tofu and rice",
+    "Make a bowl with chicken and tofu",
+    "Swap Monday for a bowl without soy and dragons",
+    "Swap today for a soy-free bowl with tofu",
+    "Find a low sodium dinner",
+    "Swap today for a peanut free dinner",
+    "I cannot eat fish, swap Monday",
+    "Make a bowl with tofu under 1 minute",
+    "Swap chickpeas for white beans on Monday",
+  ]) {
+    const v = ask(text, plan).preview;
+    assert.equal(v.action, "answer", text);
+    assert(!v.proposal_id, text);
+  }
+  assert.deepEqual(user, original);
+  const preview = ask("Replace black beans with pinto beans tonight", plan);
+  user.dietary_restrictions.push("pinto beans");
+  assert.throws(() => preview.save({ recipe_id: "d1.pinto-beans" }), {
+    status: 409,
+  });
+  assert.equal(plan.recipe_ids[0], "d1");
+  assert.deepEqual(user.kitchen.recipes, []);
+});

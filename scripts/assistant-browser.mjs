@@ -60,6 +60,15 @@ try {
         );
       await ask();
       assert.equal(await button("AI swap", dialog).count(), 0);
+      await field("Your request").fill(
+        "Make a bowl with chickpeas and spinach",
+      );
+      await sheet("Ask myChef");
+      await button("Add to plan", dialog).first().waitFor();
+      await dialog.locator(".plan-dish").first().click();
+      await text("Ingredients", dialog);
+      await sheet("Close");
+      await ask();
       await field("Your request").fill("Swap Monday with something quicker");
       await sheet("Ask myChef");
       await button(/^Swap to /, dialog)
@@ -212,6 +221,21 @@ try {
       await closed();
       await text("Extra item");
       assert.equal((await api(prefix + "/kitchen")).manual.length, 1);
+      await ask();
+      await field("Your request").fill(
+        "Swap today for a bowl with black beans and spinach",
+      );
+      await sheet("Ask myChef");
+      const swapBowl = button(/^Swap to .*bowl/, dialog).first();
+      await swapBowl.waitFor();
+      await layout("bowl-review");
+      await swapBowl.click();
+      await closed();
+      const adapted = await api(prefix + "/kitchen");
+      const firstId = adapted.plan.entries[0].recipe_id;
+      assert.match(firstId, /^bowl\.greens\.beans\./);
+      assert.equal(adapted.plan.entries[1].recipe_id, firstId);
+      assert(adapted.recipes.find((r) => r.id === firstId && r.eligible));
       await click("Kitchen settings");
       await sheet("Sign out");
       await text("What's for dinner?");

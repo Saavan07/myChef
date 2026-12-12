@@ -393,6 +393,59 @@ try {
   assert((await c(apply, "POST", submitRice)).replayed);
   assert.equal((await c(C + "/kitchen")).manual.length, 1);
   assert.equal((await c(C + "/export")).kitchen.helper_receipts, undefined);
+  {
+    // Test a new recipe that exists only in this preview, including a replay and
+    // the method after round-tripping the saved selection through MySQL.
+    const custom = {
+      plan_id,
+      local_date: date,
+      message: "Swap Monday for a bowl with spinach and black beans",
+    };
+    const offered = await c(help, "POST", custom);
+    assert.equal(offered.action, "swap");
+    const customIdea = offered.recipes[0];
+    assert.match(customIdea.id, /^bowl\.greens\.beans\./);
+    const choose = {
+      ...custom,
+      operation_id: randomUUID(),
+      proposal_id: offered.proposal_id,
+      recipe_id: customIdea.id,
+    };
+    await c(
+      apply,
+      "POST",
+      { ...choose, recipe_id: "bowl.rice.chicken.corn.lemon" },
+      422,
+    );
+    await c(apply, "POST", choose);
+    assert((await c(apply, "POST", choose)).replayed);
+    const savedBowl = await c(C + "/kitchen");
+    assert.equal(savedBowl.list.estimate.cents, customIdea.changes.total_cents);
+    assert.equal(savedBowl.plan.entries[1].recipe_id, customIdea.id);
+    assert.deepEqual(
+      savedBowl.recipes.find((r) => r.id === customIdea.id).steps,
+      customIdea.dish.steps,
+    );
+    const adjust = {
+      ...custom,
+      message: "Use chickpeas instead of black beans on Monday",
+    };
+    const replacement = await c(help, "POST", adjust);
+    assert.equal(replacement.action, "swap");
+    assert.equal(replacement.recipes[0].dish.components.protein, "chickpeas");
+    await c(apply, "POST", {
+      ...adjust,
+      recipe_id: replacement.recipes[0].id,
+      operation_id: randomUUID(),
+      proposal_id: replacement.proposal_id,
+    });
+    const adjusted = await c(C + "/kitchen");
+    assert.equal(adjusted.plan.entries[0].recipe_id, replacement.recipes[0].id);
+    assert.equal(
+      adjusted.list.estimate.cents,
+      replacement.recipes[0].changes.total_cents,
+    );
+  }
   const readCard = C + "/cards/preview",
     saveCard = C + "/cards/save";
   const card = {

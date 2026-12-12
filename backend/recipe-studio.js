@@ -319,6 +319,19 @@ function preview(payload, user, all) {
     payload.servings ? d.number(payload.servings, "People", 1, 8, true) : 1,
   );
 }
+function combinations(selected = {}) {
+  for (const key of Object.keys(selected))
+    if (!slots.includes(key) || !Object.hasOwn(sets[key], selected[key]))
+      throw new d.InputError("Choose a supported ingredient.");
+  let pool = [{}];
+  for (const slot of slots)
+    pool = pool.flatMap((p) =>
+      (selected[slot] ? [selected[slot]] : Object.keys(sets[slot])).map(
+        (k) => ({ ...p, [slot]: k }),
+      ),
+    );
+  return pool.map(bowl);
+}
 function suggest(payload, user, all) {
   const limit = d.number(
     payload.max_minutes ?? 30,
@@ -330,19 +343,10 @@ function suggest(payload, user, all) {
   const servings = d.number(payload.servings ?? 1, "People", 1, 8, true);
   if (!m.goals.includes(payload.goal ?? "pantry"))
     throw new d.InputError("Choose a supported cooking goal.");
-  const selected = payload.components || {};
-  for (const key of Object.keys(selected))
-    if (!slots.includes(key) || !Object.hasOwn(sets[key], selected[key]))
-      throw new d.InputError("Choose a supported ingredient.");
   d.preferences(user, all);
-  let pool = [{}];
-  for (const slot of slots)
-    pool = pool.flatMap((p) =>
-      (selected[slot] ? [selected[slot]] : Object.keys(sets[slot])).map(
-        (k) => ({ ...p, [slot]: k }),
-      ),
-    );
-  const eligible = pool.map(bowl).filter((r) => d.eligible(r, user, limit));
+  const eligible = combinations(payload.components || {}).filter((r) =>
+    d.eligible(r, user, limit),
+  );
   const choices = m.ranked(eligible, user, {
     goal: payload.goal ?? "pantry",
     servings,
@@ -358,6 +362,7 @@ module.exports = {
   options,
   slots,
   bowl,
+  combinations,
   variants,
   resolve,
   withKitchen,

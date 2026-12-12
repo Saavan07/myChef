@@ -203,7 +203,9 @@ await withBrowser(async (client) => {
     await text("Cooking companion");
     await advance();
     await field("Actual minutes").fill("46");
-    await dialog.getByRole("combobox", { name: "Portions" }).selectOption("too_small");
+    await dialog
+      .getByRole("combobox", { name: "Portions" })
+      .selectOption("too_small");
     await field("Private notes").fill("I added more salsa.");
     await sheet("Record dinner");
     await sheet("Photo & journal");

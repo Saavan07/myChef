@@ -249,6 +249,7 @@ struct Suggestion: Decodable {
     let reasons: [String]
     let missingCents: Int?
     let changes: ShoppingImpact?
+    let dish: Recipe?
   }
   struct ShoppingImpact: Decodable {
     let message: String

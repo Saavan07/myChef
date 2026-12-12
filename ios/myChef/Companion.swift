@@ -40,7 +40,7 @@ struct CompanionScreen: View {
       } else {
         Text(
           (store.connected ? "The server" : "Your iPhone")
-            + " checks your pantry and saved settings. Draft a week, swap a dinner or add groceries. Review changes before saving. No AI credits needed."
+            + " checks your pantry and saved settings. Draft a week, build a bowl, swap a dinner or add groceries. Review changes before saving. No AI credits needed."
         ).hint()
       }
       if result == nil {
@@ -77,7 +77,7 @@ struct CompanionScreen: View {
           Button("See my week") { store.go(.planner) }.buttonStyle(.chef())
         }
         ForEach(result.recipes) { idea in
-          if let r = k.recipe(idea.id) {
+          if let r = k.recipe(idea.id) ?? idea.dish {
             VStack(alignment: .leading, spacing: 10) {
               DishRow(dish: r)
               if !idea.reasons.isEmpty { Text(idea.reasons.joined(separator: " · ")).hint() }
@@ -95,6 +95,8 @@ struct CompanionScreen: View {
                     apply(result, recipeID: r.id)
                   }.buttonStyle(.chef()).disabled(store.busy)
                 }
+              } else if result.action == "suggest" {
+                Button("Add to plan") { store.show(.schedule(r, nil)) }.buttonStyle(.chef(.soft))
               }
             }.panel()
           }
@@ -132,7 +134,7 @@ struct CompanionScreen: View {
       ? []
       : [
         "Find dinners with spinach", "Plan 5 vegan dinners for 2 under $35 with leftovers",
-        "Use my pantry",
+        "Make a bowl with chickpeas and spinach", "Use my pantry",
       ]
     if !ai && k.plan != nil {
       list.append("Add 2 cups of rice to my list")

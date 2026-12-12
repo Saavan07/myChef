@@ -1027,6 +1027,7 @@ type Suggestion = {
     reasons: string[];
     missing_cents: number | null;
     changes?: ShoppingChange;
+    dish?: Recipe;
     servings: number;
   }[];
 };
@@ -1191,7 +1192,7 @@ export function Helper() {
       <p>
         {ai
           ? "A clear request changes one cooking day and its leftovers immediately. Your message, plan, pantry and dietary settings go to OpenAI."
-          : "Draft a week, swap dinner or add groceries. Review changes before saving. No AI credits needed."}
+          : "Draft a week, build a bowl, swap dinner or add groceries. Review changes before saving. No AI credits needed."}
       </p>
       <div className="chips">
         {(ai
@@ -1207,6 +1208,7 @@ export function Helper() {
               ...(p ? ["Add 2 cups of rice to my list"] : []),
               "Use my pantry",
               "What groceries do I need?",
+              "Make a bowl with chickpeas and spinach",
               "Find dinners with spinach",
               "Cheap vegetarian dinners",
             ]
@@ -1294,7 +1296,7 @@ export function Helper() {
             </button>
           )}
           {result.recipes.map((x) => {
-            const r = recipe(x.id);
+            const r = recipe(x.id) ?? x.dish;
             if (!r) return null;
             return (
               <div key={x.id} className="stack">
@@ -1307,7 +1309,8 @@ export function Helper() {
                     {r.name}
                     <small>
                       {r.prep_time_minutes} min / {money(x.missing_cents)} est.
-                      for missing ingredients
+                      for missing ingredients ({x.servings}{" "}
+                      {x.servings === 1 ? "serving" : "servings"})
                     </small>
                     <small>{x.reasons.join(", ")}</small>
                   </span>

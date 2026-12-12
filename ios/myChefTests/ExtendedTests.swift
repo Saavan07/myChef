@@ -135,6 +135,33 @@ import XCTest
     let removed = try await store.device.image(second)
     XCTAssertNil(removed)
   }
+  func testHelperCanRebuildOneIngredientWithLeftovers() async throws {
+    let p = try await prepare()
+    var request: [String: Any] = [
+      "plan_id": p.id, "local_date": day,
+      "message": "Replace black beans with pinto beans on Monday",
+    ]
+    let idea: Suggestion = try await store.request("/companion", method: "POST", fields: request)
+    let first = try XCTUnwrap(idea.recipes.first)
+    XCTAssertEqual(first.dish?.substitution?.to, "pinto beans")
+    XCTAssertEqual(store.plan?.entries.first?.recipeId, "d1")
+    request["operation_id"] = UUID().uuidString
+    request["recipe_id"] = first.id
+    request["proposal_id"] = try XCTUnwrap(idea.proposalId)
+    try await store.write("/companion/apply", fields: request)
+    try await store.refresh(p.id)
+    XCTAssertEqual(store.plan?.entries[1].recipeId, "d1.pinto-beans")
+    XCTAssertTrue(
+      store.kitchen?.list?.shoppingListItems.contains { $0.name == "pinto beans" } == true)
+    let choices: Suggestion = try await store.request(
+      "/companion", method: "POST",
+      fields: [
+        "message": "Make a high protein bowl with tofu and spinach in 30 minutes",
+        "local_date": day,
+      ])
+    XCTAssertEqual(choices.recipes.first?.dish?.components?["protein"], "tofu")
+    XCTAssertEqual(choices.recipes.first?.dish?.components?["base"], "greens")
+  }
   func testOfflineHelperDraftAndReceiptStayValidAcrossRelaunch() async throws {
     var fields: [String: Any] = [
       "local_date": day, "message": "Plan 5 vegan dinners for 2 under $35 with leftovers",

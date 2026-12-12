@@ -4,6 +4,7 @@ const { createHash, randomUUID } = require("node:crypto");
 const d = require("./meal-domain");
 const m = require("./market");
 const k = require("./kitchen-core");
+const studio = require("./recipe-studio");
 const { ingredient } = require("./seedRecipes");
 const hash = (value) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -465,6 +466,13 @@ function confirm(payload, user, all, history, preview) {
     plan &&
     result.recipes.some((r) => r.id === payload.recipe_id)
   ) {
+    // Only the freshly recomputed result can introduce a new recipe. Resolve
+    // its stable ID again, never accept a dish or instructions from the client.
+    const item = result.recipes.find((r) => r.id === payload.recipe_id);
+    const addition =
+      item.dish && !all.some((r) => r.id === item.id)
+        ? studio.resolve(item.id, all)
+        : null;
     d.swapPlan(
       plan,
       {
@@ -473,8 +481,9 @@ function confirm(payload, user, all, history, preview) {
         new_recipe_id: payload.recipe_id,
       },
       user,
-      all,
+      addition ? [...all, addition] : all,
     );
+    if (addition) studio.remember(user, addition);
   } else if (result.action === "extra" && plan) {
     if (user.shopping_list_items.length >= 100)
       throw new d.InputError("Remove some extra items first.");

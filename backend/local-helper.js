@@ -1,6 +1,7 @@
 const d = require("./meal-domain");
 const m = require("./market");
 const requests = require("./kitchen-requests");
+const { recipeRequest } = require("./recipe-requests");
 function lower(text) {
   return text
     .toLowerCase()
@@ -101,6 +102,24 @@ function local(payload, user, plan, all, history = []) {
       "Choose an unfinished, unlocked cooking day. Change a leftover dinner on its original cooking day.",
     );
   const current = all.find((r) => r.id === target?.recipe_id);
+  const withoutGluten = input.replace(/\bgluten[- ]free\b/g, "");
+  if (
+    /\b(?:keto|paleo|halal|kosher|pescatarian|sodium|calories?|diabetic|diabetes|low[- ](?:carb|fat|sugar)|\w+[- ]free|can't|cannot|except|minus|hold|omit|not|never|intoleran(?:ce|t))\b/.test(
+      withoutGluten,
+    )
+  )
+    return dialog(
+      "I couldn't verify that restriction. Ask for a supported diet or say which ingredients to exclude, like 'without dairy and soy'.",
+    );
+  const recipe = recipeRequest(raw, {
+    target,
+    current,
+    plan,
+    user,
+    all,
+    history,
+  });
+  if (recipe) return recipe;
   const quicker = /\b(faster|quicker)\b/.test(input);
   const goal = /\b(cheap|cheaper|budget|cheapest|affordable)\b/.test(input)
     ? "budget"
@@ -134,7 +153,7 @@ function local(payload, user, plan, all, history = []) {
     .replace(/\buse up /g, "use ");
   const removed = [
     ...portion.matchAll(
-      /\b(?:without|avoid|no|excluding) (.+?)(?= for | in | with | under | using | on |(?: and)? (?:without|avoid|no|excluding) |$)/g,
+      /\b(?:without|avoid|no|excluding|exclude|skip) (.+?)(?= for | in | with | under | using | on |(?: and)? (?:without|avoid|no|excluding|exclude|skip) |$)/g,
     ),
   ];
   for (const clause of removed) {
