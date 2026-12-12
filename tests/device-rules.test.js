@@ -451,3 +451,20 @@ test("archived meals, purchase records, photos and undo information survive a ki
   assert.equal(checked.archive[0].feedback.notes, "Cook the rice ahead.");
   assert.equal(checked.photos[p.entries[0].id], photo);
 });
+test("the cook can ask for per-serving nutrition with an unavailable fiber fallback", () => {
+  const recipe = studio.withKitchen(seedRecipes).find((r) => r.id === "d1");
+  const context = { ...cooking, recipe };
+  assert.match(
+    ask("How much protein per serving?", context).text,
+    /21 grams of protein/,
+  );
+  assert.match(ask("How many calories?", context).text, /561 calories/);
+  assert.match(
+    ask("How much fiber?", {
+      ...cooking,
+      recipe: { ...recipe, nutrition: { ...recipe.nutrition, fiber: null } },
+    }).text,
+    /isn't available/,
+  );
+  assert.match(ask("Nutrition", cooking).text, /isn't available/);
+});

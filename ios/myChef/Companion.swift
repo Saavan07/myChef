@@ -75,6 +75,9 @@ struct CompanionScreen: View {
         if result.action == "shopping" {
           Button("Open shopping list") { store.go(.shopping) }.buttonStyle(.chef(.soft))
         }
+        if result.action == "planner" {
+          Button("Open planner") { store.go(.planner) }.buttonStyle(.chef(.soft))
+        }
         if result.action == "swapped" {
           Button("See my week") { store.go(.planner) }.buttonStyle(.chef())
         }
@@ -145,6 +148,8 @@ struct CompanionScreen: View {
         "Make a bowl with chickpeas and spinach", "Use my pantry",
       ]
     if !ai && k.plan != nil {
+      list.append("What's for dinner tonight?")
+      list.append("Check my budget")
       list.append("Find a cheaper swap")
       list.append("Add 2 cups of rice to my list")
       list.append("What do I still need to buy?")

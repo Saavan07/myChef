@@ -1,12 +1,17 @@
 const d = require("./meal-domain");
 const m = require("./market");
 const requests = require("./kitchen-requests");
+const { question } = require("./kitchen-questions");
 const { recipeRequest } = require("./recipe-requests");
 function lower(text) {
   return text
     .toLowerCase()
     .trim()
     .replace(/[?.!,]/g, " ")
+    .replace(
+      /\b(today|tonight|tomorrow|sunday|monday|tuesday|wednesday|thursday|friday|saturday)[’']s\b/g,
+      "$1",
+    )
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -60,6 +65,8 @@ function local(payload, user, plan, all, history = []) {
     requests.extraRequest(raw, d.forPlan(user, plan), plan, all) ||
     requests.draftRequest(raw, user, plan, all, today, history);
   if (direct) return direct;
+  const info = question(input, user, plan, all, matches, payload.local_date);
+  if (info) return info;
   if (matches.length || swap) user = d.forPlan(user, plan);
   if (!swap && /\b(shopping|groceries|buy|list)\b/.test(input)) {
     if (!plan) return dialog("Create a plan to build your grocery list.");
@@ -98,6 +105,14 @@ function local(payload, user, plan, all, history = []) {
   if (matches.length > 1 || ((swap || hasDay) && !matches.length))
     return dialog(
       "Choose one cooking day in the open plan. Try ‘Swap Monday for something quicker’.",
+    );
+  if (
+    !swap &&
+    hasDay &&
+    /^(?:what|who|when|how|why|is|can|could|should|do)\b/.test(input)
+  )
+    return dialog(
+      "I couldn't tell if you wanted a change. Ask what's for dinner tonight or name a day to swap.",
     );
   const target = matches[0];
   if (

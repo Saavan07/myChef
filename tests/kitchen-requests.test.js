@@ -448,3 +448,74 @@ test("unsupported ingredient changes and unrecognized dietary requests never bec
   assert.equal(plan.recipe_ids[0], "d1");
   assert.deepEqual(user.kitchen.recipes, []);
 });
+test("informational questions about the current week cannot produce a replacement proposal", () => {
+  const { user, ask } = setup();
+  const p = m.generate(
+    {
+      start_date: today,
+      days: 3,
+      servings: 2,
+      leftovers: true,
+      recipe_id: "d1",
+      max_minutes: 35,
+      budget_cents: 1700,
+    },
+    user,
+    all,
+  );
+  p.entries[0].locked = true;
+  p.progress = { [p.entries[0].id]: { step: 1 } };
+  p.purchases = [
+    { id: randomUUID(), total_cents: 930, items: [] },
+    { id: randomUUID(), items: [] },
+  ];
+  user.meal_plans = [p];
+  const before = structuredClone(user);
+  for (const [message, pattern] of [
+    ["What's for dinner tonight?", /Black bean rice bowls/],
+    ["What’s for dinner tonight?", /step 2/],
+    ["What are we having tomorrow?", /original batch first/],
+    ["How much protein is in Monday's dinner?", /21 g protein/],
+    ["What ingredients do I need tonight?", /rice/],
+    ["How many nights do I cook this week?", /2 cook nights and 1 reheat/],
+    ["What is my average dinner this week?", /kcal/],
+    ["What am I eating on Friday?", /couldn't match/],
+    ["What do I eat on Monday and Wednesday?", /one date/],
+  ]) {
+    const result = ask(message, p).preview;
+    assert.equal(result.action, "planner", message);
+    assert.match(result.message, pattern);
+    assert.equal(result.proposal_id, undefined);
+    assert.deepEqual(result.recipes, []);
+  }
+  for (const q of [
+    "Am I over budget?",
+    "How much have I spent?",
+    "Check my budget",
+    "How much is left in my budget?",
+    "What is my grocery total?",
+  ]) {
+    const r = ask(q, p).preview;
+    assert.equal(r.action, "shopping", q);
+    assert.match(r.message, /\$9.30 recorded/);
+    assert.match(r.message, /projected \(partial\)/);
+    assert.match(r.message, /1 receipt missing/);
+    assert.match(r.message, /\$17.00 target/);
+    assert.equal(r.proposal_id, undefined);
+  }
+  assert.equal(ask("What's for dinner tonight?").preview.action, "answer");
+  assert.deepEqual(user, before);
+  user.dietary_restrictions = ["rice"];
+  assert.match(
+    ask("What's for dinner tomorrow?", p).preview.message,
+    /conflicts/,
+  );
+  user.dietary_restrictions = [];
+  p.completions = {
+    [p.entries[0].id]: { recorded_at: "2020-11-01T00:00:00.000Z" },
+  };
+  assert.match(
+    ask("What's for dinner tomorrow?", p).preview.message,
+    /Discard/,
+  );
+});

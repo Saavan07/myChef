@@ -1386,7 +1386,12 @@ export function Helper({
                   quick,
                   "Plan 5 vegan dinners for 2 under $35 with leftovers",
                   ...(p
-                    ? ["Find a cheaper swap", "Add 2 cups of rice to my list"]
+                    ? [
+                        "What’s for dinner tonight?",
+                        "Check my budget",
+                        "Find a cheaper swap",
+                        "Add 2 cups of rice to my list",
+                      ]
                     : []),
                   "Use my pantry",
                   "What groceries do I need?",
@@ -1438,6 +1443,11 @@ export function Helper({
               onClick={() => apply(result)}
             >
               Add extra to list
+            </button>
+          )}
+          {result.action === "planner" && (
+            <button className="primary" onClick={() => go("Planner")}>
+              Open planner <ArrowRight />
             </button>
           )}
           {result.action === "swapped" && (

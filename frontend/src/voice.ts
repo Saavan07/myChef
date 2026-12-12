@@ -267,6 +267,27 @@ export function interpretCooking(
         : "No ingredient swap is recorded for this recipe.",
     );
   }
+  if (
+    /^(?:nutrition|macros|how (?:much|many) (?:protein|fat|calories|carbs|fiber)(?: (?:is there|are there|in (?:this|one serving)|per serving|in this (?:dish|recipe|meal)))?)$/.test(
+      q,
+    )
+  ) {
+    const n = data.recipe.nutrition;
+    if (!n || (q.includes("fiber") && n.fiber == null))
+      return answer("That estimate isn't available for this recipe.");
+    return answer(
+      "One serving has about " +
+        n.kcal +
+        " calories, " +
+        n.protein +
+        " grams of protein, " +
+        n.carbs +
+        " grams of carbs and " +
+        n.fat +
+        " grams of fat." +
+        (n.fiber != null ? " About " + n.fiber + " grams of fiber." : ""),
+    );
+  }
   if (/^(how much|how many|amount of) /.test(q)) {
     const query = ingredientLabel(
       q
