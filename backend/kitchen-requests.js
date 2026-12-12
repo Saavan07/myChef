@@ -2,6 +2,7 @@
 // offline. Recompute from the original request before applying any selection.
 const { createHash, randomUUID } = require("node:crypto");
 const d = require("./meal-domain");
+const { measure } = require("../shared/measures");
 const m = require("./market");
 const k = require("./kitchen-core");
 const studio = require("./recipe-studio");
@@ -74,18 +75,22 @@ function difference(before, after) {
     const prev = a.get(id);
     if (!prev) added.push(d.formatItem(item));
     else if (Math.abs(m.convert(prev, item.unit) - item.quantity) > 0.000001)
-      changed.push(d.formatItem(prev) + " to " + d.formatItem(item));
+      changed.push(
+        item.name + " from " + measure(prev) + " to " + measure(item),
+      );
   }
   for (const [id, item] of a) if (!b.has(id)) removed.push(d.formatItem(item));
   const delta = old != null && next != null && valid ? next - old : null;
   const note =
     next == null
       ? "Some items have no price."
-      : "Estimated list " +
+      : "Estimated list total is " +
         dollar(next) +
         "." +
         (delta
-          ? " " + dollar(Math.abs(delta)) + (delta < 0 ? " less." : " more.")
+          ? " That's " +
+            dollar(Math.abs(delta)) +
+            (delta < 0 ? " less." : " more.")
           : "");
   return {
     added,

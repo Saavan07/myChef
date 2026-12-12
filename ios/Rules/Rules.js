@@ -2,9 +2,11 @@
 var structuredClone = (value) => JSON.parse(JSON.stringify(value));
 "use strict";
 var myChefRules = (() => {
+  var __create = Object.create;
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
   var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __getProtoOf = Object.getPrototypeOf;
   var __hasOwnProp = Object.prototype.hasOwnProperty;
   var __esm = (fn, res, err) => function __init() {
     if (err) throw err[0];
@@ -33,6 +35,14 @@ var myChefRules = (() => {
     }
     return to;
   };
+  var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+    // If the importer is in node compatibility mode or this is not an ESM
+    // file that has been converted to a CommonJS file using a Babel-
+    // compatible transform (i.e. "__esModule" has not been set), then set
+    // "default" to the CommonJS "module.exports" for node compatibility.
+    isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+    mod
+  ));
   var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
   // ios/Rules/crypto.js
@@ -54,6 +64,99 @@ var myChefRules = (() => {
           }
         };
       };
+    }
+  });
+
+  // shared/measures.js
+  var require_measures = __commonJS({
+    "shared/measures.js"(exports, module) {
+      "use strict";
+      var units = {
+        cup: "cup",
+        tbsp: "tablespoon",
+        tsp: "teaspoon",
+        slice: "slice",
+        can: "can",
+        clove: "clove",
+        oz: "ounce",
+        lb: "pound",
+        g: "gram",
+        kg: "kilogram",
+        ml: "milliliter",
+        l: "liter"
+      };
+      var names = {
+        2: "half",
+        3: "third",
+        4: "quarter",
+        6: "sixth",
+        8: "eighth",
+        12: "twelfth",
+        16: "sixteenth"
+      };
+      var countable = /* @__PURE__ */ new Set([
+        "egg",
+        "banana",
+        "carrot",
+        "onion",
+        "cucumber",
+        "tortilla",
+        "avocado",
+        "bell pepper",
+        "corn tortilla",
+        "corn taco shell"
+      ]);
+      function kitchenNumber2(value, unit, aloud = false) {
+        if ([
+          "cup",
+          "tbsp",
+          "tsp",
+          "count",
+          "slice",
+          "clove",
+          "can",
+          "oz",
+          "lb"
+        ].includes(unit)) {
+          const whole = Math.floor(value);
+          const part = value - whole;
+          for (const den of [2, 3, 4, 6, 8, 12, 16]) {
+            const n = Math.round(part * den);
+            if (n <= 0 || n >= den || Math.abs(part - n / den) >= 1e-6) continue;
+            if (aloud)
+              return (whole ? whole + " and " : "") + (n === 1 ? "one" : n) + " " + names[den] + (n === 1 ? "" : "s");
+            return (whole ? whole + " " : "") + n + "/" + den;
+          }
+        }
+        return Number(value.toFixed(value > 0 && value < 1e-3 ? 6 : 3)).toString();
+      }
+      function measure2(item, multiplier = 1, aloud = false) {
+        const q = item.quantity * multiplier;
+        const number = kitchenNumber2(q, item.unit, aloud);
+        if (item.unit === "count") return number;
+        const unit = aloud ? units[item.unit] || item.unit : item.unit;
+        const plural = (aloud || ["cup", "slice", "can", "clove"].includes(unit)) && q > 1;
+        if (aloud && q > 0 && q < 1 && /\b(?:half|thirds?|quarters?|sixths?|eighths?|twelfths?|sixteenths?)$/.test(
+          number
+        )) {
+          return number + (/^[aeiou]/i.test(unit) ? " of an " : " of a ") + unit;
+        }
+        return number + " " + unit + (plural ? "s" : "");
+      }
+      function formatItem2(item, aloud = false) {
+        const { unit, name, quantity } = item;
+        const spoken = aloud === true;
+        const value = measure2(item, 1, spoken);
+        if (unit === "count") {
+          if (spoken && quantity < 1 && quantity > 0)
+            return value + (/^[aeiou]/i.test(name) ? " of an " : " of a ") + name;
+          const plural = name === "sweet potato" || name === "tomato" ? name + "es" : countable.has(name) ? name + "s" : name;
+          return value + " " + (quantity > 1 ? plural : name);
+        }
+        const link = spoken || ["slice", "can", "clove", "cup", "tbsp", "tsp"].includes(unit);
+        return value + (link ? " of " : " ") + name;
+      }
+      module.exports = { kitchenNumber: kitchenNumber2, measure: measure2, formatItem: formatItem2 };
     }
   });
 
@@ -1189,38 +1292,19 @@ var myChefRules = (() => {
         if (!value || typeof value !== "object" || Array.isArray(value))
           throw new InputError("Enter an ingredient name, quantity, and unit.");
         const name = normalizeName(text(value.name, "Ingredient name"));
-        const unit2 = normalizeUnit(value.unit);
-        if (!Object.hasOwn(units, unit2))
+        const unit = normalizeUnit(value.unit);
+        if (!Object.hasOwn(units, unit))
           throw new InputError(
             "Choose a supported unit. Package sizes such as cans stay separate from weights."
           );
         return {
           name,
           quantity: number(value.quantity, "Quantity", 1e-3, 1e5),
-          unit: unit2
+          unit
         };
       }
       var round = (n) => Math.round((n + Number.EPSILON) * 1e6) / 1e6;
-      function formatItem(item) {
-        const qty = Number(item.quantity.toFixed(item.quantity < 1e-3 ? 6 : 3));
-        if (item.unit === "count") {
-          const name = qty <= 1 ? item.name : ["sweet potato", "tomato"].includes(item.name) ? item.name + "es" : [
-            "egg",
-            "banana",
-            "carrot",
-            "onion",
-            "cucumber",
-            "tortilla",
-            "avocado",
-            "bell pepper",
-            "corn tortilla",
-            "corn taco shell"
-          ].includes(item.name) ? item.name + "s" : item.name;
-          return qty + " " + name;
-        }
-        const unit2 = item.unit + (qty > 1 && ["cup", "slice", "can", "clove"].includes(item.unit) ? "s" : "");
-        return qty + " " + unit2 + (["slice", "can", "clove", "cup", "tbsp", "tsp"].includes(item.unit) ? " of " : " ") + item.name;
-      }
+      var { formatItem: formatItem2 } = require_measures();
       function ingredientKey(item) {
         return `${normalizeName(item.name)}|${units[normalizeUnit(item.unit)]?.[0] || item.unit}`;
       }
@@ -1532,7 +1616,7 @@ var myChefRules = (() => {
             manual: manualItem
           };
           value.key = `${manualItem ? `manual:${item.id}` : ingredientKey(item)}|${value.quantity}`;
-          value.display = formatItem(value);
+          value.display = formatItem2(value);
           value.checked = (plan.checked || []).includes(value.key);
           return value;
         }
@@ -1564,7 +1648,7 @@ var myChefRules = (() => {
         ingredient,
         normalizeName,
         normalizeUnit,
-        formatItem,
+        formatItem: formatItem2,
         ingredientKey,
         addPantry,
         preferences,
@@ -1969,18 +2053,18 @@ var myChefRules = (() => {
           for (const e of batches) {
             const needs = ingredients.get(e === target ? dish.id : e.recipe_id);
             if (!needs) return null;
-            for (const { key, item, amount: amount2 } of needs) {
+            for (const { key, item, amount } of needs) {
               const row = rows.get(key);
-              if (row) row.quantity += amount2 * e.servings;
-              else rows.set(key, { item, quantity: amount2 * e.servings });
+              if (row) row.quantity += amount * e.servings;
+              else rows.set(key, { item, quantity: amount * e.servings });
             }
           }
           let cents = fixed;
           for (const [key, { item, quantity }] of rows) {
-            const amount2 = (quantity - (stock.get(key) || 0)) / scale(item);
-            if (amount2 <= 1e-6) continue;
+            const amount = (quantity - (stock.get(key) || 0)) / scale(item);
+            if (amount <= 1e-6) continue;
             const cost = price(
-              { ...item, quantity: d.round(amount2) },
+              { ...item, quantity: d.round(amount) },
               prices.get(key) || [],
               plan.store
             ).cents;
@@ -2077,12 +2161,12 @@ var myChefRules = (() => {
         const result = { kcal: 0, protein: 0, fat: 0, carbs: 0, fiber: 0 };
         for (const ingredient of recipe.ingredients) {
           const f = food(ingredient.name);
-          const amount2 = f && convert(ingredient, f.unit);
-          if (amount2 == null) return null;
+          const amount = f && convert(ingredient, f.unit);
+          if (amount == null) return null;
           for (const field in result) {
             if (!Number.isFinite(f.per100g[field])) result[field] = null;
             else if (result[field] != null)
-              result[field] += f.per100g[field] * f.grams * amount2 / (100 * recipe.base_servings);
+              result[field] += f.per100g[field] * f.grams * amount / (100 * recipe.base_servings);
           }
         }
         for (const field in result)
@@ -2134,15 +2218,15 @@ var myChefRules = (() => {
           (p) => p.store === store && d.ingredientKey(p) === d.ingredientKey(item)
         );
         const source = obs || f;
-        const amount2 = source && convert(item, source.unit);
-        const cents = amount2 == null || source.cents == null || source.stock === "unavailable" ? null : Math.round(amount2 * source.cents / (source.quantity || 1));
+        const amount = source && convert(item, source.unit);
+        const cents = amount == null || source.cents == null || source.stock === "unavailable" ? null : Math.round(amount * source.cents / (source.quantity || 1));
         return {
           ...item,
           aisle: f?.aisle || "Other",
           cents,
           source: obs ? "recorded" : cents == null ? "unknown" : "example",
           unavailable: obs?.stock === "unavailable",
-          packages: obs && cents != null ? Math.max(1, Math.ceil(amount2 / obs.quantity - 1e-12)) : null,
+          packages: obs && cents != null ? Math.max(1, Math.ceil(amount / obs.quantity - 1e-12)) : null,
           pack_cents: obs?.cents ?? null
         };
       }
@@ -3027,10 +3111,10 @@ var myChefRules = (() => {
         shrimp: ["shellfish"],
         "peanut butter": ["peanut"]
       };
-      var ingredient = (name, quantity, unit2 = "count") => ({
+      var ingredient = (name, quantity, unit = "count") => ({
         name: normalizeName(name),
         quantity,
-        unit: unit2,
+        unit,
         allergens: allergens[name] || []
       });
       var step = (instruction, tip = "", timer_minutes = null) => ({
@@ -3706,7 +3790,7 @@ var myChefRules = (() => {
         ["d2", "spinach", "kale", 2],
         ["n11", "mozzarella", "feta", 0.5, "cup"]
       ];
-      function substitute(base, [id, from, to, quantity, unit2]) {
+      function substitute(base, [id, from, to, quantity, unit]) {
         const label = to[0].toUpperCase() + to.slice(1);
         const single = (a) => a === "chickpeas" ? "chickpea" : a === "black beans" ? "black bean" : a === "white beans" ? "white bean" : a === "pinto beans" ? "pinto bean" : a;
         const replace = (s) => s.replaceAll(new RegExp(from + "|" + single(from), "gi"), (match) => {
@@ -3714,7 +3798,7 @@ var myChefRules = (() => {
           return /^[A-Z]/.test(match) ? value[0].toUpperCase() + value.slice(1) : value;
         });
         const ingredients = base.ingredients.map(
-          (x) => x.name === from ? i(to, quantity ?? x.quantity, unit2 ?? x.unit) : x
+          (x) => x.name === from ? i(to, quantity ?? x.quantity, unit ?? x.unit) : x
         );
         const steps = base.steps.map((s) => ({
           ...s,
@@ -4543,6 +4627,7 @@ var myChefRules = (() => {
       "use strict";
       var { createHash, randomUUID } = require_crypto();
       var d = require_meal_domain();
+      var { measure: measure2 } = require_measures();
       var m = require_market();
       var k = require_kitchen_core();
       var studio = require_recipe_studio();
@@ -4602,11 +4687,13 @@ var myChefRules = (() => {
           const prev = a.get(id);
           if (!prev) added.push(d.formatItem(item));
           else if (Math.abs(m.convert(prev, item.unit) - item.quantity) > 1e-6)
-            changed.push(d.formatItem(prev) + " to " + d.formatItem(item));
+            changed.push(
+              item.name + " from " + measure2(prev) + " to " + measure2(item)
+            );
         }
         for (const [id, item] of a) if (!b.has(id)) removed.push(d.formatItem(item));
         const delta = old != null && next != null && valid ? next - old : null;
-        const note = next == null ? "Some items have no price." : "Estimated list " + dollar(next) + "." + (delta ? " " + dollar(Math.abs(delta)) + (delta < 0 ? " less." : " more.") : "");
+        const note = next == null ? "Some items have no price." : "Estimated list total is " + dollar(next) + "." + (delta ? " That's " + dollar(Math.abs(delta)) + (delta < 0 ? " less." : " more.") : "");
         return {
           added,
           removed,
@@ -4708,16 +4795,16 @@ var myChefRules = (() => {
         );
         if (!match) return example();
         const [n, den = 1] = match[1].split("/").map(Number);
-        let rest = match[2], unit2 = "count";
+        let rest = match[2], unit = "count";
         const first = d.normalizeUnit(rest.split(" ")[0]);
         if (Object.hasOwn(d.units, first)) {
-          unit2 = first;
+          unit = first;
           rest = rest.split(" ").slice(1).join(" ").replace(/^of /, "");
         }
         const name = d.normalizeName(rest);
         if (!m.food(name) || !Number.isFinite(n / den) || n / den < 1e-3 || n / den > 1e5)
           return example();
-        const tagged = ingredient(name, n / den, unit2);
+        const tagged = ingredient(name, n / den, unit);
         const tags = tagged.allergens;
         const meat = [
           "chicken breast",
@@ -5555,28 +5642,11 @@ var myChefRules = (() => {
   });
 
   // frontend/src/model.ts
-  function kitchenNumber(value, measureUnit) {
-    if (["cup", "tbsp", "tsp", "count"].includes(measureUnit)) {
-      const whole = Math.floor(value);
-      for (const denominator of [2, 3, 4, 8]) {
-        const numerator = Math.round((value - whole) * denominator);
-        if (numerator > 0 && numerator < denominator && Math.abs(value - whole - numerator / denominator) < 1e-6)
-          return (whole ? whole + " " : "") + numerator + "/" + denominator;
-      }
-    }
-    return value > 0 && value < 1e-3 ? Number(value.toFixed(6)).toString() : amount(value);
-  }
-  function measure(i, multiplier = 1) {
-    const value = i.quantity * multiplier;
-    const plural = value > 1 && ["cup", "slice", "clove", "can"].includes(i.unit);
-    return [kitchenNumber(value, i.unit), unit(i.unit) + (plural ? "s" : "")].filter(Boolean).join(" ");
-  }
-  var amount, unit;
+  var import_measures;
   var init_model = __esm({
     "frontend/src/model.ts"() {
       "use strict";
-      amount = (n) => Number(n.toFixed(3)).toString();
-      unit = (s) => s === "count" ? "" : s;
+      import_measures = __toESM(require_measures());
     }
   });
 
@@ -5593,7 +5663,7 @@ var myChefRules = (() => {
       [Math.floor(seconds % 3600 / 60), "minute"],
       [seconds % 60, "second"]
     ];
-    return parts.filter(([n]) => n).map(([n, unit2]) => n + " " + unit2 + (n === 1 ? "" : "s")).join(" and ");
+    return parts.filter(([n]) => n).map(([n, unit]) => n + " " + unit + (n === 1 ? "" : "s")).join(" and ");
   }
   function numeric(phrase) {
     if (/^(?:\d{1,5}(?:\.\d{1,3})?|\.\d{1,3})$/.test(phrase))
@@ -5641,7 +5711,11 @@ var myChefRules = (() => {
   }
   function interpretCooking(text, data, now = Date.now()) {
     const q = text.toLowerCase().trim().replace(/[?!.,]+$/g, "").replace(/,\s+/g, " ").replace(/\s+/g, " ").replace(/^please /, "").replace(/ please$/, "");
-    const answer = (text2) => ({ kind: "answer", text: text2 });
+    const answer = (text2, spoken) => ({
+      kind: "answer",
+      text: text2,
+      spoken
+    });
     const { step, timer_ends_at, timer_paused_seconds: held } = data.progress;
     const remaining = held || (timer_ends_at ? Math.max(0, Math.ceil((timer_ends_at - now) / 1e3)) : 0);
     const s = data.recipe.steps[step];
@@ -5743,7 +5817,8 @@ var myChefRules = (() => {
       q
     ))
       return answer(
-        data.usage.map((i) => measure(i) + " " + i.name).join(", ") || "Use your reserved leftover portion."
+        data.usage.map((i) => (0, import_measures.measure)(i) + " " + i.name).join(", ") || "Use your reserved leftover portion.",
+        data.usage.map((i) => (0, import_measures2.formatItem)(i, true)).join(", ") || void 0
       );
     if (/^(?:what (?:did i|did we) (?:substitute|swap|change)|substitutions?|replacements?|what changed)$/.test(
       q
@@ -5779,7 +5854,10 @@ var myChefRules = (() => {
       );
       const item = exact ?? (matches.length === 1 ? matches[0] : void 0);
       if (item)
-        return answer(measure(item) + " " + item.name + " for this batch.");
+        return answer(
+          (0, import_measures.measure)(item) + " " + item.name + " for this batch.",
+          (0, import_measures2.formatItem)(item, true) + " for this batch."
+        );
       return answer(
         matches.length > 1 ? "More than one ingredient matches. Ask for " + matches.map((i) => i.name).join(" or ") + "." : "I couldn't match that ingredient in this batch. Ask me to read ingredients."
       );
@@ -5797,11 +5875,12 @@ var myChefRules = (() => {
     utterance.lang = "en-US";
     window.speechSynthesis.speak(utterance);
   }
-  var words, tens;
+  var import_measures2, words, tens;
   var init_voice = __esm({
     "frontend/src/voice.ts"() {
       "use strict";
       init_model();
+      import_measures2 = __toESM(require_measures());
       words = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(
         " "
       );
@@ -5840,13 +5919,13 @@ var myChefRules = (() => {
         );
         if (!Object.hasOwn(foods, name)) fail();
         const expected = foods[name].unit;
-        const unit2 = measured ? measure2 : "count";
-        if (d.units[expected][0] !== d.units[unit2][0]) {
+        const unit = measured ? measure2 : "count";
+        if (d.units[expected][0] !== d.units[unit][0]) {
           throw new d.InputError(
             "Item " + (index + 1) + " needs " + (expected === "count" ? "a count" : "a unit like " + expected) + " for " + name + ". Use the unit in the recipe so it counts toward your list."
           );
         }
-        return d.ingredient({ name, unit: unit2, quantity: d.round(value) });
+        return d.ingredient({ name, unit, quantity: d.round(value) });
       }
       function mark(pantry, key, value) {
         const row = pantry.find(
@@ -5938,9 +6017,9 @@ var myChefRules = (() => {
       function day(value) {
         return d.dateString(value).toISOString().slice(0, 10);
       }
-      function amount2(item) {
-        const { name, unit: unit2 } = d.ingredient({ ...item, quantity: 1 });
-        return { name, unit: unit2, quantity: d.number(item.quantity, "Amount", 0, 1e5) };
+      function amount(item) {
+        const { name, unit } = d.ingredient({ ...item, quantity: 1 });
+        return { name, unit, quantity: d.number(item.quantity, "Amount", 0, 1e5) };
       }
       function restore(source, fresh) {
         const seen = /* @__PURE__ */ new Set();
@@ -5972,7 +6051,7 @@ var myChefRules = (() => {
         ];
         user.pantry = list(source.pantry, 200).map((i) => ({
           id: unique(i.id),
-          ...amount2(i),
+          ...amount(i),
           ...i.use_first === true ? { use_first: true } : {}
         }));
         user.shopping_list_items = list(source.shopping_list_items, 100).map((i) => ({
@@ -6003,14 +6082,14 @@ var myChefRules = (() => {
             recorded_at: stamp(event.recorded_at),
             feedback: k.feedback(event.feedback),
             used_ingredients: list(event.used_ingredients, 100).map((i) => {
-              const a = amount2(i);
+              const a = amount(i);
               return { ...a, key: d.ingredientKey(a) };
             }),
             deducted: list(event.deducted, 200).map((i) => ({
-              ...amount2(i),
+              ...amount(i),
               ...i.use_first === true ? { use_first: true } : {}
             })),
-            untracked: list(event.untracked, 100).map(amount2),
+            untracked: list(event.untracked, 100).map(amount),
             ...!entry ? { date: day(event.date), plan_id: null } : {}
           };
         }

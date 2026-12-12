@@ -302,7 +302,7 @@ struct AISwap: Decodable {
 }
 struct VoiceOutcome: Decodable {
   let kind: String
-  let text: String?
+  let text, spoken: String?
   let seconds, step: Int?
 }
 struct Identifier: Decodable { let id: String }
@@ -346,10 +346,10 @@ enum KitchenFormat {
   }
   static func measure(_ amount: Double, _ unit: String) -> String {
     var n = number(amount)
-    if ["cup", "tbsp", "tsp", "count"].contains(unit) {
+    if ["cup", "tbsp", "tsp", "count", "can", "slice", "clove", "oz", "lb"].contains(unit) {
       let whole = Int(amount.rounded(.down))
       let rest = amount - Double(whole)
-      for denominator in [2, 3, 4, 8] {
+      for denominator in [2, 3, 4, 6, 8, 12, 16] {
         let numerator = Int((rest * Double(denominator)).rounded())
         if numerator > 0 && numerator < denominator
           && abs(rest - Double(numerator) / Double(denominator)) < 0.000001

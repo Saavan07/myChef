@@ -213,7 +213,7 @@ struct CookScreen: View {
         case "step": if let step = action.step { move(c, step, aloud: aloud) }
         default:
           response = action.text ?? "Try asking for a tip."
-          if aloud || readSteps { speech.read(response) }
+          if aloud || readSteps { speech.read(action.spoken ?? response) }
         }
       } catch { await store.present(error) }
     }

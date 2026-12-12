@@ -226,6 +226,18 @@ test("the speaking guide reports a recorded swap, scaled amounts and current pro
     "2 cloves garlic for this batch.",
   );
   assert.match(ask("How much chicken?").text, /8 oz chicken breast/);
+  assert.equal(
+    ask("How much rice?").spoken,
+    "1 and one half cups of rice for this batch.",
+  );
+  assert.equal(
+    ask("How much olive oil?").spoken,
+    "one half of a tablespoon of olive oil for this batch.",
+  );
+  assert.equal(
+    ask("Read ingredients").spoken,
+    "1 and one half cups of rice, one half of a tablespoon of olive oil, 2 cloves of garlic, 8 ounces of chicken breast",
+  );
   assert.match(
     ask("what changed?", {
       ...cooking,

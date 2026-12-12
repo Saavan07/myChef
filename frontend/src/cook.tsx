@@ -18,7 +18,6 @@ import { useSigned, Sheet, Loading, Submit } from "./context";
 import {
   title,
   measure,
-  amount,
   readable,
   clock,
   type Entry,
@@ -314,7 +313,7 @@ export function Cook({ entry }: { entry: Entry }) {
     const action = interpretCooking(q, c);
     if (action.kind === "answer") {
       answerWith(action.text);
-      if (audio || spoken) speak(action.text);
+      if (audio || spoken) speak(action.spoken ?? action.text);
     } else if (action.kind === "timer") timer(action.seconds, spoken);
     else if (action.kind === "step")
       void progress({ step: action.step }, spoken);
@@ -548,7 +547,7 @@ export function Cook({ entry }: { entry: Entry }) {
               <div>
                 <b>{title(i.name)}</b>
                 <small>
-                  Tracked: {amount(i.available)} {i.unit}
+                  On hand {measure({ ...i, quantity: i.available })}
                 </small>
               </div>
               <label>

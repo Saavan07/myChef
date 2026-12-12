@@ -1,7 +1,8 @@
 import { measure, type Cooking } from "./model";
+import { formatItem } from "../../shared/measures";
 
 export type VoiceAction =
-  | { kind: "answer"; text: string }
+  | { kind: "answer"; text: string; spoken?: string }
   | { kind: "step"; step: number }
   | { kind: "timer"; seconds: number | null }
   | { kind: "pause" | "resume" | "extend"; seconds: number };
@@ -97,7 +98,11 @@ export function interpretCooking(
     .replace(/\s+/g, " ")
     .replace(/^please /, "")
     .replace(/ please$/, "");
-  const answer = (text: string): VoiceAction => ({ kind: "answer", text });
+  const answer = (text: string, spoken?: string): VoiceAction => ({
+    kind: "answer",
+    text,
+    spoken,
+  });
   const { step, timer_ends_at, timer_paused_seconds: held } = data.progress;
   const remaining =
     held ||
@@ -250,6 +255,7 @@ export function interpretCooking(
     return answer(
       data.usage.map((i) => measure(i) + " " + i.name).join(", ") ||
         "Use your reserved leftover portion.",
+      data.usage.map((i) => formatItem(i, true)).join(", ") || undefined,
     );
   if (
     /^(?:what (?:did i|did we) (?:substitute|swap|change)|substitutions?|replacements?|what changed)$/.test(
@@ -310,7 +316,10 @@ export function interpretCooking(
     );
     const item = exact ?? (matches.length === 1 ? matches[0] : undefined);
     if (item)
-      return answer(measure(item) + " " + item.name + " for this batch.");
+      return answer(
+        measure(item) + " " + item.name + " for this batch.",
+        formatItem(item, true) + " for this batch.",
+      );
     return answer(
       matches.length > 1
         ? "More than one ingredient matches. Ask for " +

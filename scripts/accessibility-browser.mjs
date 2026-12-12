@@ -90,7 +90,7 @@ await withBrowser(async (client) => {
   await say("how much rice");
   assert.match(
     (await page.evaluate(() => window.spoken)).at(-1),
-    /rice for this batch/,
+    /cups? of rice for this batch/,
   );
   await sheet("Speak");
   await page.evaluate(() => {

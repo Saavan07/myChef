@@ -130,45 +130,7 @@ function ingredient(value) {
   };
 }
 const round = (n) => Math.round((n + Number.EPSILON) * 1000000) / 1000000;
-function formatItem(item) {
-  const qty = Number(item.quantity.toFixed(item.quantity < 0.001 ? 6 : 3));
-  if (item.unit === "count") {
-    const name =
-      qty <= 1
-        ? item.name
-        : ["sweet potato", "tomato"].includes(item.name)
-          ? item.name + "es"
-          : [
-                "egg",
-                "banana",
-                "carrot",
-                "onion",
-                "cucumber",
-                "tortilla",
-                "avocado",
-                "bell pepper",
-                "corn tortilla",
-                "corn taco shell",
-              ].includes(item.name)
-            ? item.name + "s"
-            : item.name;
-    return qty + " " + name;
-  }
-  const unit =
-    item.unit +
-    (qty > 1 && ["cup", "slice", "can", "clove"].includes(item.unit)
-      ? "s"
-      : "");
-  return (
-    qty +
-    " " +
-    unit +
-    (["slice", "can", "clove", "cup", "tbsp", "tsp"].includes(item.unit)
-      ? " of "
-      : " ") +
-    item.name
-  );
-}
+const { formatItem } = require("../shared/measures");
 function ingredientKey(item) {
   return `${normalizeName(item.name)}|${units[normalizeUnit(item.unit)]?.[0] || item.unit}`;
 }

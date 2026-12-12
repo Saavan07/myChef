@@ -9,6 +9,31 @@ const user = (extra = {}) => ({
   dietary_restrictions: [],
   ...extra,
 });
+test("swap previews use kitchen fractions without rounding the pantry or losing small amounts", () => {
+  const items = [
+    { quantity: 0.875, name: "rice", unit: "cup" },
+    { quantity: 1.25, name: "broccoli", unit: "cup" },
+    { quantity: 0.0625, name: "salt", unit: "tsp" },
+    { quantity: 0.375, name: "garlic", unit: "clove" },
+    { quantity: 0.5, name: "egg", unit: "count" },
+    { quantity: 0.000123, name: "olive oil", unit: "tbsp" },
+    { quantity: 0.333333, name: "chili", unit: "lb" },
+    { quantity: 2, name: "tomato", unit: "count" },
+  ];
+  const unchanged = structuredClone(items);
+  assert.deepEqual(items.map(d.formatItem), [
+    "7/8 cup of rice",
+    "1 1/4 cups of broccoli",
+    "1/16 tsp of salt",
+    "3/8 clove of garlic",
+    "1/2 egg",
+    "0.000123 tbsp of olive oil",
+    "1/3 lb chili",
+    "2 tomatoes",
+  ]);
+  assert.deepEqual(items, unchanged);
+});
+
 const settings = (extra = {}) => ({
   start_date: "2026-10-26",
   days: 3,
