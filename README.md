@@ -2,7 +2,9 @@
 
 A meal-planning app for students cooking for themselves. Choose dinners for the week, use what is already in your pantry, shop for the missing amounts, and follow the recipes on your phone.
 
-I worked on myChef with Ayush Chandra, Sam Tewari, and Tanish Mittal for CS 222 at the University of Illinois Urbana-Champaign in Spring 2026. I'm now extending that project with a fuller planning, shopping, and cooking workflow. Our original team history and source attribution are preserved here.
+I worked on myChef with Ayush Chandra, Sam Tewari, and Tanish Mittal for CS 222 at the University of Illinois Urbana-Champaign in Spring 2026. My work focused on frontend flows and shopping-list logic: matching ingredient names, aggregating quantities, and supporting manual items. This repository preserves our team history and contribution notes.
+
+[October 2026 verification](docs/verification.md) covered **12 successful local API checks** and the browser flow from registration through meal planning, meal swaps, and saved shopping data. I've continued working on planning, shopping, and guided cooking since the class ended.
 
 ## The first cooking week
 
