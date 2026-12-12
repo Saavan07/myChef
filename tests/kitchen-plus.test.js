@@ -351,3 +351,145 @@ test("photo pipeline normalizes, limits size and strips camera metadata", async 
     { status: 400 },
   );
 });
+
+test("discovery and friend imports check exclusions even outside the dinner planner", () => {
+  const vegan = user({ dietary_preferences: ["vegan"] });
+  assert.equal(m.explain(dish("r7"), vegan).matches_diet, false);
+  assert.equal(m.explain(dish("r9"), vegan).matches_diet, true);
+  assert.equal(d.eligible(dish("r9"), vegan), false);
+  for (const [restriction, id] of [
+    ["egg", "r3"],
+    ["wheat", "r8"],
+    ["cheese", "r3"],
+    ["coconut", "n05"],
+    ["beans", "n13"],
+    ["sesame seeds", "r9"],
+    ["lemon", "n01"],
+  ]) {
+    assert.equal(
+      d.matchesDiet(dish(id), user({ dietary_restrictions: [restriction] })),
+      false,
+      restriction,
+    );
+  }
+});
+test("automatic plans include saved personal recipes and replan around kept batches and store stock", () => {
+  const bowl = s.resolve("bowl.rice.beans.cucumber.salsa", all);
+  const u = user({
+    favorites: [bowl.id],
+    kitchen: { recipes: [bowl.id], prices: [] },
+  });
+  const recipes = [...all, bowl];
+  const p = m.generate(options, u, recipes);
+  assert.equal(p.recipe_ids[0], bowl.id);
+  p.entries[0].locked = true;
+  p.store = "Corner";
+  u.kitchen.prices.push(
+    m.observation({
+      name: "rice",
+      unit: "cup",
+      quantity: 1,
+      stock: "unavailable",
+      store: p.store,
+    }),
+  );
+  assert.throws(() => m.replan(p, u, recipes), { status: 422 });
+  d.addPantry(u.pantry, { name: "rice", quantity: 1.5, unit: "cup" });
+  m.replan(p, u, recipes);
+  assert.equal(p.entries[0].recipe_id, bowl.id);
+  assert.equal(p.entries[1].recipe_id, bowl.id);
+  assert.equal(p.entries[2].recipe_id, p.entries[3].recipe_id);
+  for (const id of p.recipe_ids.slice(2))
+    assert(!s.resolve(id, recipes).ingredients.some((x) => x.name === "rice"));
+  u.dietary_restrictions = ["tomato"];
+  assert.throws(() => m.replan(p, u, recipes), { status: 422 });
+});
+test("local requests can use conversational phrasing without losing restrictions", () => {
+  const u = user({
+    dietary_preferences: ["vegan", "gluten-free"],
+    dietary_restrictions: ["soy"],
+  });
+  const p = m.generate({ ...options, recipe_id: "d1" }, u, all);
+  const ask = (message) =>
+    local({ message, local_date: options.start_date }, u, p, all);
+  for (const prep of ["for", "with"]) {
+    const ideas = ask(
+      "Swap Monday " + prep + " something quicker using spinach",
+    );
+    assert.equal(ideas.action, "swap");
+    assert(
+      ideas.recipes.every(
+        (x) =>
+          d.eligible(dish(x.id), u, 24) &&
+          dish(x.id).ingredients.some((i) => i.name === "spinach"),
+      ),
+    );
+  }
+  const exclusions = ask("Swap tonight without rice and no beans");
+  assert.equal(exclusions.action, "swap");
+  assert(
+    exclusions.recipes.every((x) =>
+      d.matchesDiet(dish(x.id), {
+        ...u,
+        dietary_restrictions: ["rice", "beans", "soy"],
+      }),
+    ),
+  );
+  assert.equal(ask("Swap tonight with chicken").action, "answer");
+  assert.equal(
+    ask("Swap tonight without rice and no unknown").action,
+    "answer",
+  );
+});
+test("AI composition offers only known components and records provider usage without real network access", async () => {
+  const { compose } = require("../backend/assistant-provider");
+  const selection = {
+    base: "rice",
+    protein: "chickpeas",
+    sauce: "lemon",
+    vegetable: "carrot",
+    possible: true,
+  };
+  let observed;
+  const result = await compose({ options: s.options }, "A lemon bowl", {
+    apiKey: "test",
+    onUsage: (v) => {
+      observed = v;
+    },
+    fetchImpl: async (_url, init) => {
+      const data = JSON.parse(init.body);
+      assert.equal(data.store, false);
+      assert.equal(data.text.format.strict, true);
+      assert.deepEqual(
+        data.text.format.schema.properties.protein.enum,
+        s.options.protein.map((x) => x.id),
+      );
+      return {
+        ok: true,
+        json: async () => ({
+          status: "completed",
+          usage: { input_tokens: 90, output_tokens: 30 },
+          output: [
+            {
+              type: "message",
+              content: [
+                { type: "output_text", text: JSON.stringify(selection) },
+              ],
+            },
+          ],
+        }),
+      };
+    },
+  });
+  assert.deepEqual(result, selection);
+  assert.deepEqual(observed, { input_tokens: 90, output_tokens: 30 });
+  assert.throws(
+    () =>
+      s.preview(
+        { components: result },
+        user({ dietary_restrictions: ["chickpeas"] }),
+        all,
+      ),
+    { status: 422 },
+  );
+});

@@ -69,19 +69,25 @@ async function createSession(req, res, userId) {
   res.cookie(cookieName, token, { ...cookieOptions, maxAge: lifetime });
 }
 
-async function authenticate(req, res, next) {
+async function session(req) {
   const token = sessionToken(req);
-  if (!token)
-    return res.status(401).json({ detail: "Please sign in to continue." });
+  if (!token) return null;
   const [rows] = await getPool().execute(
     "SELECT users.id, users.username, (g.user_id IS NOT NULL) AS guest FROM sessions JOIN users ON users.id = sessions.user_id LEFT JOIN guest_kitchens g ON g.user_id=users.id WHERE token_hash = ? AND sessions.expires_at > NOW() AND (g.expires_at IS NULL OR g.expires_at>NOW())",
     [digest(token)],
   );
-  if (!rows.length)
+  return rows.length ? { ...rows[0], guest: Boolean(rows[0].guest) } : null;
+}
+async function authenticate(req, res, next) {
+  req.account = await session(req);
+  if (!req.account)
     return res
       .status(401)
-      .json({ detail: "Your session has expired. Please sign in again." });
-  req.account = { ...rows[0], guest: Boolean(rows[0].guest) };
+      .json({
+        detail: sessionToken(req)
+          ? "Your session has expired. Please sign in again."
+          : "Please sign in to continue.",
+      });
   res.set("Cache-Control", "no-store");
   next();
 }
@@ -109,11 +115,9 @@ function throttle(scope, maximum, minutes, key = (req) => req.ip) {
     );
     if (row?.attempts > maximum) {
       res.set("Retry-After", String(row.wait_seconds));
-      return res
-        .status(429)
-        .json({
-          detail: "Too many requests. Please try again in a few minutes.",
-        });
+      return res.status(429).json({
+        detail: "Too many requests. Please try again in a few minutes.",
+      });
     }
     if (Math.random() < 0.02)
       await db.query(
@@ -127,6 +131,7 @@ module.exports = {
   hashPassword,
   verifyPassword,
   authenticate,
+  session,
   owner,
   createSession,
   revokeSession,

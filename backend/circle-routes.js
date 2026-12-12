@@ -326,9 +326,7 @@ function install(app, { readUser, recipes, mutate }) {
           (id) => s.resolve(id, all),
         );
         d.preferences(user, all);
-        if (
-          selected.some((r) => r.meal_type === "dinner" && !d.eligible(r, user))
-        )
+        if (selected.some((r) => !d.matchesDiet(r, user)))
           throw new d.InputError(
             "This share conflicts with your dietary settings. Try a different recipe.",
             422,

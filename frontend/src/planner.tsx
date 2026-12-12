@@ -1,0 +1,1214 @@
+import { useState } from "react";
+import {
+  Plus,
+  CalendarDays,
+  RefreshCw,
+  Lock,
+  LockOpen,
+  ArrowLeftRight,
+  Share2,
+  ShoppingBasket,
+  Trash2,
+  Check,
+  Clock3,
+  ArrowRight,
+  Send,
+  SlidersHorizontal,
+  MessageCircle,
+  ChevronRight,
+  Users,
+} from "lucide-react";
+import { api } from "./api";
+import {
+  Choice,
+  Empty,
+  Row,
+  Sheet,
+  Stepper,
+  Submit,
+  useSigned,
+} from "./context";
+import {
+  day,
+  today,
+  goals,
+  title,
+  money,
+  type Plan,
+  type Entry,
+  type Recipe,
+  type Journal,
+  type Modal,
+} from "./model";
+const weekday = (value: string) => day(value, { weekday: "long" });
+const dateLabel = (value: string) =>
+  day(value, { weekday: "short", month: "short", day: "numeric" });
+const toggle = (arr: string[], value: string) =>
+  arr.includes(value) ? arr.filter((x) => x !== value) : [...arr, value];
+export function PlanPicker() {
+  const { kitchen: k, run, refresh, busy } = useSigned();
+  return (
+    <div className="plan-picker">
+      <select
+        aria-label="Selected plan"
+        value={k.plan?.id || ""}
+        onChange={(e) => void run(() => refresh(e.target.value))}
+        disabled={busy}
+      >
+        {k.plans
+          .slice()
+          .reverse()
+          .map((p, index) => (
+            <option value={p.id} key={p.id}>
+              {day(p.start_date, {
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              })}{" "}
+              / {p.count} {p.count === 1 ? "dinner" : "dinners"} / {p.servings}{" "}
+              {p.servings === 1 ? "person" : "people"}
+              {k.plans.filter((x) => x.start_date === p.start_date).length > 1
+                ? " (#" + (k.plans.length - index) + ")"
+                : ""}
+            </option>
+          ))}
+      </select>
+      <button
+        className="icon"
+        aria-label="Reload plan"
+        disabled={busy}
+        onClick={() => void run(() => refresh())}
+      >
+        <RefreshCw />
+      </button>
+    </div>
+  );
+}
+export function Planner() {
+  const {
+    kitchen: k,
+    recipe,
+    go,
+    open,
+    save,
+    path,
+    planPath,
+    busy,
+  } = useSigned();
+  const p = k.plan;
+  return (
+    <div className="page-stack">
+      {p ? (
+        <>
+          <div className="toolbar">
+            <PlanPicker />
+            <div className="actions">
+              <button
+                className="secondary"
+                onClick={() => open({ kind: "manage" })}
+              >
+                <SlidersHorizontal />
+                Manage
+              </button>
+              {!k.guest && (
+                <button
+                  className="secondary"
+                  onClick={() => open({ kind: "share", type: "plan", plan: p })}
+                >
+                  <Share2 />
+                  Share
+                </button>
+              )}
+              <button
+                className="primary"
+                onClick={() => open({ kind: "planner" })}
+              >
+                <Plus />
+                New plan
+              </button>
+            </div>
+          </div>
+          <div className="plan-overview">
+            <div className="inline">
+              <Users />
+              {p.servings} {p.servings === 1 ? "person" : "people"}
+            </div>
+            <div className="inline">
+              <Clock3 />
+              Up to {p.max_minutes} min
+            </div>
+            <span>
+              {Object.keys(p.completions || {}).length} of {p.entries.length}{" "}
+              served
+            </span>
+            <button className="link" onClick={() => go("Shopping")}>
+              <ShoppingBasket />
+              {k.list?.estimate && !k.list.estimate.unpriced
+                ? money(k.list.estimate.cents) + " est."
+                : "Shopping list"}
+              <ArrowRight />
+            </button>
+          </div>
+          {k.list?.warnings.length ? (
+            <div className="warning">
+              {k.list.warnings.map((w) => (
+                <p key={w}>{w}</p>
+              ))}
+            </div>
+          ) : null}
+          <div className="plan-columns">
+            <section className="plan-days">
+              {p.entries.map((e) => {
+                const r = recipe(e.recipe_id);
+                const done = p.completions?.[e.id];
+                const leftover = e.kind === "leftover",
+                  source = p.entries.find((x) => x.id === e.source_entry_id);
+                const fits =
+                  r && r.eligible && r.prep_time_minutes <= p.max_minutes;
+                const started = p.progress?.[e.id];
+                return (
+                  <article
+                    className={
+                      "plan-row" + (e.date === today() ? " today" : "")
+                    }
+                    key={e.id}
+                  >
+                    <div className="plan-date">
+                      <b>{e.date === today() ? "Today" : weekday(e.date)}</b>
+                      <span>{day(e.date)}</span>
+                    </div>
+                    <button
+                      className="plan-dish"
+                      disabled={!r}
+                      onClick={() => r && open({ kind: "recipe", recipe: r })}
+                    >
+                      {r && (
+                        <img
+                          className="thumb"
+                          src={"/food/" + r.image + ".webp"}
+                          alt=""
+                        />
+                      )}
+                      <span>
+                        {r?.name ?? "Unavailable"}
+                        <small>
+                          {done
+                            ? "Served"
+                            : leftover
+                              ? "Leftovers from " +
+                                (source ? weekday(source.date) : "earlier")
+                              : !fits
+                                ? "Outside your settings"
+                                : r?.prep_time_minutes +
+                                  " min / " +
+                                  e.servings +
+                                  " servings" +
+                                  (e.servings > p.servings
+                                    ? " including leftovers"
+                                    : "")}
+                        </small>
+                      </span>
+                    </button>
+                    <div className="plan-controls">
+                      {!done && !leftover && (
+                        <>
+                          <button
+                            className="icon"
+                            aria-label={
+                              (e.locked ? "Unlock " : "Keep ") + weekday(e.date)
+                            }
+                            title={
+                              e.locked ? "Unlock dinner" : "Keep this dinner"
+                            }
+                            onClick={() =>
+                              save(
+                                planPath,
+                                "PATCH",
+                                {
+                                  version: p.version,
+                                  action: "lock",
+                                  entry_id: e.id,
+                                  locked: !e.locked,
+                                },
+                                e.locked
+                                  ? "Dinner unlocked."
+                                  : "Dinner kept for replanning.",
+                              )
+                            }
+                            disabled={busy}
+                          >
+                            {e.locked ? <Lock /> : <LockOpen />}
+                          </button>
+                          <button
+                            className="icon"
+                            aria-label={"Swap " + weekday(e.date)}
+                            title="Swap dinner"
+                            onClick={() => open({ kind: "swap", entry: e })}
+                            disabled={e.locked || busy}
+                          >
+                            <ArrowLeftRight />
+                          </button>
+                        </>
+                      )}
+                      <button
+                        className={done ? "done-btn" : "secondary"}
+                        onClick={() => open({ kind: "cook", entry: e })}
+                        disabled={
+                          !done &&
+                          (!fits ||
+                            (leftover &&
+                              !!source &&
+                              !p.completions?.[source.id]))
+                        }
+                      >
+                        {done ? (
+                          <>
+                            <Check />
+                            Served
+                          </>
+                        ) : leftover ? (
+                          "Reheat"
+                        ) : started ? (
+                          "Resume"
+                        ) : (
+                          "Cook"
+                        )}
+                      </button>
+                    </div>
+                    {leftover && source && !p.completions?.[source.id] && (
+                      <small className="spanning">
+                        Finish {weekday(source.date)} first to serve this
+                        portion.
+                      </small>
+                    )}
+                  </article>
+                );
+              })}
+            </section>
+            <div className="stack side-blocks">
+              <section className="dark-card">
+                <MessageCircle />
+                <h3>Change of plans?</h3>
+                <p>
+                  Ask for a faster dinner, find a way to use up spinach, or
+                  check what you need to buy.
+                </p>
+                <button
+                  className="hero-btn"
+                  onClick={() => open({ kind: "helper" })}
+                >
+                  Ask myChef <ArrowRight />
+                </button>
+              </section>
+              <section className="inset">
+                <h3>Plan settings</h3>
+                <p>
+                  {goals[p.goal || "balanced"]} / {p.store || "Example prices"}
+                </p>
+                {p.budget_cents != null && (
+                  <p>Grocery target of {money(p.budget_cents)}</p>
+                )}
+                <p>
+                  {[
+                    ...k.dietary_preferences,
+                    ...k.dietary_restrictions.map((s) => "No " + s),
+                  ]
+                    .map(title)
+                    .join(", ") || "No saved restrictions"}
+                </p>
+                <button
+                  className="link"
+                  onClick={() => open({ kind: "settings" })}
+                >
+                  Dietary preferences
+                  <ChevronRight />
+                </button>
+              </section>
+              <button
+                className="secondary"
+                onClick={() =>
+                  save(
+                    planPath,
+                    "PATCH",
+                    { version: p.version, action: "replan" },
+                    "Replanned unlocked dinners.",
+                  )
+                }
+                disabled={
+                  busy ||
+                  p.entries.every(
+                    (e) =>
+                      e.kind === "leftover" ||
+                      e.locked ||
+                      p.completions?.[e.id],
+                  )
+                }
+              >
+                <RefreshCw />
+                Replan unlocked meals
+              </button>
+            </div>
+          </div>
+        </>
+      ) : (
+        <Empty
+          icon={<CalendarDays />}
+          heading="Start with a dinner"
+          action={
+            <div className="actions">
+              <button
+                className="primary"
+                onClick={() => open({ kind: "planner" })}
+              >
+                Plan dinners
+              </button>
+              <button className="secondary" onClick={() => go("Recipes")}>
+                Browse recipes
+              </button>
+            </div>
+          }
+        >
+          Choose a start date and number of people. Save meals you want to keep
+          and change the rest anytime.
+        </Empty>
+      )}
+      {k.legacy.length > 0 && (
+        <details className="inset">
+          <summary>Older plans</summary>
+          {k.legacy.map((item) => (
+            <div className="between" key={item.id}>
+              <p>{item.count} meals without measured portions</p>
+              <button
+                className="link"
+                onClick={() => {
+                  if (confirm("Remove this older plan?"))
+                    save(path + "/meal-plans/" + item.id, "DELETE");
+                }}
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+        </details>
+      )}
+    </div>
+  );
+}
+export function PlanForm({
+  initial,
+  again,
+  draft,
+}: {
+  initial?: Recipe;
+  again?: Journal;
+  draft?: Extract<Modal, { kind: "planner" }>["draft"];
+}) {
+  const {
+    kitchen: k,
+    catalog,
+    path,
+    open,
+    replace,
+    run,
+    go,
+    refresh,
+    notify,
+  } = useSigned();
+  const [days, setDays] = useState(draft?.days ?? (initial ? 1 : 5)),
+    [servings, setServings] = useState(
+      draft?.servings ?? k.plan?.servings ?? 2,
+    ),
+    [max, limit] = useState(
+      draft?.max ?? Math.max(30, initial?.prep_time_minutes || 0),
+    ),
+    [left, leftovers] = useState(draft?.left ?? false);
+  const [start, date] = useState(draft?.start ?? today()),
+    [goal, choose] = useState(draft?.goal ?? "balanced"),
+    [cuisines, pick] = useState<string[]>(draft?.cuisines ?? []),
+    [store, setStore] = useState(draft?.store ?? ""),
+    [budget, budgetTo] = useState(draft?.budget ?? "");
+  const stores = [...new Set(k.prices.map((p) => p.store))];
+  function plan() {
+    void run(
+      async () => {
+        if (
+          initial?.custom &&
+          !again &&
+          !k.recipes.some((r) => r.id === initial.id && !r.shared_only)
+        )
+          await api(path + "/studio/save", "POST", { recipe_id: initial.id });
+        const payload = {
+          start_date: start,
+          days,
+          servings,
+          max_minutes: max,
+          leftovers: days > 1 && left,
+          goal,
+          cuisines,
+          store: store || null,
+          budget_cents: budget ? Math.round(Number(budget) * 100) : null,
+          recipe_id: initial?.id,
+          local_date: today(),
+        };
+        const result = await api<Plan>(
+          path +
+            (again
+              ? "/history/" + again.entry_id + "/again"
+              : "/meal-plan/generate"),
+          "POST",
+          payload,
+        );
+        await refresh(result.id);
+      },
+      () => {
+        go("Planner");
+        notify("Dinner plan saved. Your shopping list is ready.");
+      },
+    );
+  }
+  const prefs = [
+    ...k.dietary_preferences,
+    ...k.dietary_restrictions.map((s) => "No " + s),
+  ]
+    .map(title)
+    .join(", ");
+  return (
+    <Sheet
+      title={
+        again ? "Cook again" : initial ? "Plan a dinner" : "Plan your week"
+      }
+    >
+      {initial && (
+        <div className="recipe-summary">
+          <img
+            className="thumb"
+            src={"/food/" + initial.image + ".webp"}
+            alt=""
+          />
+          <div>
+            <b>{initial.name}</b>
+            <small>First dinner / {initial.prep_time_minutes} minutes</small>
+          </div>
+        </div>
+      )}
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          plan();
+        }}
+      >
+        <div className="two">
+          <label>
+            Start date
+            <input
+              required
+              type="date"
+              value={start}
+              min={again ? today() : "2000-01-01"}
+              max="2099-12-25"
+              onChange={(e) => date(e.target.value)}
+            />
+          </label>
+          <label>
+            Time per dinner
+            <select value={max} onChange={(e) => limit(+e.target.value)}>
+              {[
+                ...new Set([
+                  15,
+                  20,
+                  25,
+                  30,
+                  35,
+                  40,
+                  45,
+                  60,
+                  90,
+                  120,
+                  initial?.prep_time_minutes || 30,
+                ]),
+              ]
+                .sort((a, b) => a - b)
+                .map((t) => (
+                  <option key={t} value={t}>
+                    {t} min
+                  </option>
+                ))}
+            </select>
+          </label>
+        </div>
+        <div className="between">
+          <b>People</b>
+          <Stepper label="people" value={servings} set={setServings} />
+        </div>
+        {!again && (
+          <div className="between">
+            <b>Dinners</b>
+            <Stepper label="dinners" value={days} set={setDays} max={7} />
+          </div>
+        )}
+        {days > 1 && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={left}
+              onChange={(e) => leftovers(e.target.checked)}
+            />
+            <span>
+              Cook extra for the next night
+              <small>
+                Plan {left ? Math.ceil(days / 2) : days} cooking{" "}
+                {days === 1 ? "day" : "days"} for {days} dinners.
+              </small>
+            </span>
+          </label>
+        )}
+        {!again && (
+          <>
+            <div className="two">
+              <label>
+                Prioritize
+                <select value={goal} onChange={(e) => choose(e.target.value)}>
+                  {Object.entries(goals).map(([v, label]) => (
+                    <option key={v} value={v}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Grocery target ($)
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min=".01"
+                  max="10000"
+                  step=".01"
+                  placeholder="Optional"
+                  value={budget}
+                  onChange={(e) => budgetTo(e.target.value)}
+                />
+              </label>
+            </div>
+            {stores.length > 0 && (
+              <label>
+                Price book
+                <select
+                  value={store}
+                  onChange={(e) => setStore(e.target.value)}
+                >
+                  <option value="">Example prices</option>
+                  {stores.map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <small>
+              Costs estimate the amounts needed, before buying full packages.
+              Targets guide the choices and may be exceeded.
+            </small>
+            <div className="stack compact">
+              <b>Favorite cuisines</b>
+              <div className="chips">
+                {catalog.cuisines
+                  .filter((c) => c !== "Everyday")
+                  .map((c) => (
+                    <Choice
+                      key={c}
+                      selected={cuisines.includes(c)}
+                      onClick={() => pick(toggle(cuisines, c))}
+                    >
+                      {c}
+                    </Choice>
+                  ))}
+              </div>
+            </div>
+          </>
+        )}
+        <button
+          className="action-row inset"
+          type="button"
+          onClick={() => {
+            replace({
+              kind: "planner",
+              recipe: initial,
+              again,
+              draft: {
+                start,
+                days,
+                servings,
+                max,
+                left,
+                goal,
+                cuisines,
+                budget,
+                store,
+              },
+            });
+            open({ kind: "settings" });
+          }}
+        >
+          <SlidersHorizontal />
+          <span>
+            Dietary settings<small>{prefs || "No restrictions selected"}</small>
+          </span>
+          <ChevronRight />
+        </button>
+        <Submit>
+          <CalendarDays />
+          {days === 1 ? "Plan dinner" : "Plan " + days + " dinners"}
+        </Submit>
+      </form>
+    </Sheet>
+  );
+}
+export function Schedule({
+  recipe: r,
+  again,
+}: {
+  recipe: Recipe;
+  again?: Journal;
+}) {
+  const {
+    kitchen: k,
+    open,
+    recipe,
+    run,
+    refresh,
+    go,
+    path,
+    planPath,
+    notify,
+  } = useSigned();
+  const p = k.plan;
+  const available =
+    p?.entries.filter(
+      (e) =>
+        e.kind === "cook" &&
+        !e.locked &&
+        !p.completions?.[e.id] &&
+        e.date >= today() &&
+        e.recipe_id !== r.id,
+    ) ?? [];
+  function put(e: Entry) {
+    if (!p) return;
+    const payload = {
+      version: p.version,
+      entry_id: e.id,
+      local_date: today(),
+      plan_id: p.id,
+      recipe_id: r.id,
+      new_recipe_id: r.id,
+    };
+    void run(
+      async () => {
+        await api(
+          again
+            ? path + "/history/" + again.entry_id + "/again"
+            : r.custom
+              ? path + "/studio/save"
+              : planPath + "/swap",
+          "POST",
+          payload,
+        );
+        await refresh();
+      },
+      () => {
+        go("Planner");
+        notify("Dinner and shopping list updated.");
+      },
+    );
+  }
+  return (
+    <Sheet title={again ? "Cook again" : "Add to plan"}>
+      <div className="recipe-summary">
+        <img className="thumb" src={"/food/" + r.image + ".webp"} alt="" />
+        <div>
+          <b>{r.name}</b>
+          <small>{r.prep_time_minutes} min</small>
+        </div>
+      </div>
+      {p && (
+        <>
+          <PlanPicker />
+          <h3>Replace a dinner</h3>
+          {r.prep_time_minutes > p.max_minutes ? (
+            <p className="warning">
+              This recipe needs more than {p.max_minutes} minutes. Start a new
+              plan for more time.
+            </p>
+          ) : available.length ? (
+            <>
+              <small>
+                Linked leftovers will update and shopping checkmarks will clear.
+              </small>
+              {available.map((e) => (
+                <Row
+                  key={e.id}
+                  label={dateLabel(e.date)}
+                  detail={recipe(e.recipe_id)?.name}
+                  icon={<ArrowLeftRight />}
+                  onClick={() => put(e)}
+                />
+              ))}
+            </>
+          ) : (
+            <p>No upcoming unlocked cooking days to replace.</p>
+          )}
+        </>
+      )}
+      <button
+        className="primary"
+        onClick={() => open({ kind: "planner", recipe: r, again })}
+      >
+        <Plus />
+        Start a new plan
+      </button>
+    </Sheet>
+  );
+}
+export function Swap({ entry: e }: { entry: Entry }) {
+  const { kitchen: k, recipe, save, planPath, close, busy, open } = useSigned();
+  const p = k.plan!,
+    current = recipe(e.recipe_id);
+  const [query, search] = useState("");
+  const results = k.recipes.filter(
+    (r) =>
+      !r.shared_only &&
+      r.eligible &&
+      r.prep_time_minutes <= p.max_minutes &&
+      r.id !== e.recipe_id &&
+      r.name.toLowerCase().includes(query.toLowerCase()),
+  );
+  const variants = k.variants.filter(
+    (r) =>
+      r.substitution?.original === e.recipe_id &&
+      r.prep_time_minutes <= p.max_minutes,
+  );
+  return (
+    <Sheet title={"Swap " + weekday(e.date)} eyebrow={current?.name}>
+      <p>
+        Choose a replacement within {p.max_minutes} minutes. Linked leftovers
+        update with it and shopping checkmarks reset.
+      </p>
+      {variants.length > 0 && (
+        <div className="inset">
+          <h3>Try a substitution</h3>
+          {variants.map((r) => (
+            <Row
+              key={r.id}
+              label={
+                title(r.substitution!.to) +
+                " instead of " +
+                r.substitution!.from
+              }
+              onClick={() => open({ kind: "recipe", recipe: r })}
+            />
+          ))}
+        </div>
+      )}
+      <label>
+        Find another dinner
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => search(e.target.value)}
+          placeholder="Search dishes"
+        />
+      </label>
+      <button
+        className="secondary"
+        disabled={busy || !results.length}
+        onClick={() =>
+          save(
+            planPath + "/swap-auto",
+            "POST",
+            { version: p.version, entry_id: e.id },
+            "Dinner swapped.",
+            close,
+          )
+        }
+      >
+        <RefreshCw />
+        Pick for me
+      </button>
+      {results.map((r) => (
+        <div className="between" key={r.id}>
+          <button
+            className="plan-dish"
+            onClick={() => open({ kind: "recipe", recipe: r })}
+          >
+            <img className="thumb" src={"/food/" + r.image + ".webp"} alt="" />
+            <span>
+              {r.name}
+              <small>
+                {r.prep_time_minutes} min / {money(r.cost_cents)} per serving
+              </small>
+            </span>
+          </button>
+          <button
+            className="secondary"
+            aria-label={"Choose " + r.name}
+            disabled={busy}
+            onClick={() =>
+              save(
+                planPath + "/swap",
+                "POST",
+                { version: p.version, entry_id: e.id, new_recipe_id: r.id },
+                "Dinner swapped. Shopping list updated.",
+                close,
+              )
+            }
+          >
+            Choose
+          </button>
+        </div>
+      ))}
+      {!results.length && (
+        <p>
+          No matching replacements. Try a different search or review your
+          settings.
+        </p>
+      )}
+    </Sheet>
+  );
+}
+export function Manage() {
+  const {
+    kitchen: k,
+    save,
+    planPath,
+    close,
+    run,
+    notify,
+    refresh,
+  } = useSigned();
+  const p = k.plan!;
+  const [servings, change] = useState(p.servings),
+    [deleting, remove] = useState(false);
+  return (
+    <Sheet title="Manage plan">
+      <h3>
+        {dateLabel(p.start_date)} / {p.entries.length} dinners
+      </h3>
+      {Object.keys(p.completions || {}).length ? (
+        <small>Servings are fixed after the first meal is recorded.</small>
+      ) : (
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save(
+              planPath,
+              "PATCH",
+              { action: "servings", servings, version: p.version },
+              "Servings and shopping list updated.",
+              close,
+            );
+          }}
+        >
+          <div className="between">
+            <b>People</b>
+            <Stepper value={servings} set={change} label="people" />
+          </div>
+          <Submit disabled={servings === p.servings}>Update portions</Submit>
+        </form>
+      )}
+      <div className="inset stack">
+        <h3>Remove plan</h3>
+        <p>
+          Completed dinners and photos stay in your journal. Live lists will
+          stop working. This won’t reverse previous pantry changes.
+        </p>
+        {deleting ? (
+          <div className="actions">
+            <button
+              className="danger"
+              onClick={() =>
+                void run(
+                  async () => {
+                    await api(planPath, "DELETE", { version: p.version });
+                    await refresh("");
+                  },
+                  () => {
+                    close();
+                    notify("Plan removed.");
+                  },
+                )
+              }
+            >
+              Yes, remove plan
+            </button>
+            <button className="secondary" onClick={() => remove(false)}>
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <button className="danger" onClick={() => remove(true)}>
+            <Trash2 />
+            Remove plan
+          </button>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+type Suggestion = {
+  message: string;
+  action: string;
+  entry_id?: string;
+  version?: number;
+  recipes: {
+    id: string;
+    reasons: string[];
+    missing_cents: number | null;
+    servings: number;
+  }[];
+};
+type Message = { role: "user" | "assistant"; content: string };
+export function Helper() {
+  const {
+    kitchen: k,
+    planPath,
+    path,
+    recipe,
+    go,
+    open,
+    run,
+    refresh,
+    save,
+    close,
+  } = useSigned();
+  const p = k.plan;
+  const [text, type] = useState(""),
+    [result, display] = useState<Suggestion | null>(null),
+    [ai, enable] = useState(false);
+  const [conversation, setConversation] = useState<Message[]>([]),
+    [receipt, setReceipt] = useState<{
+      id: string;
+      text: string;
+      version: number;
+    } | null>(null);
+  function ask() {
+    const message = text.trim();
+    if (!message) return;
+    if (ai && p) {
+      const messages: Message[] = [
+        ...conversation,
+        { role: "user", content: message },
+      ];
+      const operation =
+        receipt?.text === message
+          ? receipt
+          : { id: crypto.randomUUID(), text: message, version: p.version };
+      setReceipt(operation);
+      display(null);
+      void run(
+        async () => {
+          const r = await api<{
+            message: string;
+            status: string;
+            replayed?: boolean;
+          }>(planPath + "/assistant", "POST", {
+            operation_id: operation.id,
+            version: operation.version,
+            local_date: today(),
+            messages,
+          });
+          await refresh();
+          return r;
+        },
+        (r) => {
+          display({
+            message:
+              (r.replayed ? "This request was already processed. " : "") +
+              r.message,
+            action: r.status,
+            recipes: [],
+          });
+          type("");
+          setReceipt(null);
+          setConversation(
+            r.status === "clarify" && messages.length < 7
+              ? [...messages, { role: "assistant", content: r.message }]
+              : [],
+          );
+        },
+      );
+    } else
+      void run(
+        () =>
+          api<Suggestion>(path + "/companion", "POST", {
+            plan_id: p?.id,
+            local_date: today(),
+            message,
+          }),
+        (r) => {
+          display(r);
+          type("");
+        },
+      );
+  }
+  const exampleDay = p?.entries.find(
+    (e) => e.kind === "cook" && !e.locked && !p.completions?.[e.id],
+  );
+  const quick = exampleDay
+    ? "Swap " + weekday(exampleDay.date) + " for something quicker"
+    : "Find a quick dinner";
+  return (
+    <Sheet
+      title="Ask myChef"
+      eyebrow={ai ? "AI meal swaps" : "Local kitchen helper"}
+    >
+      {k.assistant && p && (
+        <div className="chips">
+          {["Local", "AI swap"].map((v, i) => (
+            <Choice
+              key={v}
+              selected={!!i === ai}
+              onClick={() => {
+                enable(!!i);
+                display(null);
+                setConversation([]);
+                setReceipt(null);
+                type("");
+              }}
+            >
+              {v}
+            </Choice>
+          ))}
+        </div>
+      )}
+      <p>
+        {ai
+          ? "A clear request changes one cooking day and its leftovers immediately. Your message, plan, pantry and dietary settings go to OpenAI."
+          : "Ask about ingredients, groceries or a faster dinner. Preview each change before it goes on your plan. No AI credits needed."}
+      </p>
+      <div className="chips">
+        {(ai
+          ? [
+              quick,
+              "Swap " +
+                (exampleDay ? weekday(exampleDay.date) : "Monday") +
+                " for something with spinach",
+            ]
+          : [
+              quick,
+              "Use my pantry",
+              "What groceries do I need?",
+              "Find dinners with spinach",
+              "Cheap vegetarian dinners",
+            ]
+        ).map((v) => (
+          <button className="choice" key={v} onClick={() => type(v)}>
+            {v}
+          </button>
+        ))}
+      </div>
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          ask();
+        }}
+      >
+        <label>
+          Your request
+          <textarea
+            aria-label="Your request"
+            value={text}
+            onChange={(e) => type(e.target.value)}
+            placeholder={quick}
+            rows={2}
+            maxLength={ai ? 800 : 300}
+            required
+          />
+        </label>
+        <Submit disabled={!text.trim()}>
+          <Send />
+          {receipt?.text === text.trim()
+            ? "Retry request"
+            : ai
+              ? "Send AI swap"
+              : "Ask myChef"}
+        </Submit>
+      </form>
+      {result && (
+        <div className="inset stack" role="status">
+          <p>{result.message}</p>
+          {result.action === "shopping" && (
+            <button className="primary" onClick={() => go("Shopping")}>
+              Open shopping list <ArrowRight />
+            </button>
+          )}
+          {result.recipes.map((x) => {
+            const r = recipe(x.id)!;
+            return (
+              <div key={x.id} className="stack">
+                <button
+                  className="plan-dish"
+                  onClick={() => open({ kind: "recipe", recipe: r })}
+                >
+                  <img
+                    className="thumb"
+                    src={"/food/" + r.image + ".webp"}
+                    alt=""
+                  />
+                  <span>
+                    {r.name}
+                    <small>
+                      {r.prep_time_minutes} min / {money(x.missing_cents)} est.
+                      for missing ingredients
+                    </small>
+                    <small>{x.reasons.join(", ")}</small>
+                  </span>
+                </button>
+                {result.action === "swap" ? (
+                  <button
+                    className="secondary"
+                    onClick={() =>
+                      save(
+                        planPath + "/swap",
+                        "POST",
+                        {
+                          version: result.version,
+                          entry_id: result.entry_id,
+                          new_recipe_id: x.id,
+                        },
+                        "Dinner and shopping list updated.",
+                        close,
+                      )
+                    }
+                  >
+                    Swap to {r.name}
+                  </button>
+                ) : (
+                  <button
+                    className="secondary"
+                    onClick={() => open({ kind: "schedule", recipe: r })}
+                  >
+                    Add to plan
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {(conversation.length > 0 || receipt) && (
+        <button
+          className="link"
+          onClick={() => {
+            setConversation([]);
+            setReceipt(null);
+            display(null);
+            type("");
+          }}
+        >
+          Start a new request
+        </button>
+      )}
+    </Sheet>
+  );
+}

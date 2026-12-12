@@ -330,6 +330,27 @@ try {
   const cooked = await a.request(cookingPath);
   assert.equal(cooked.progress.step, 1);
   assert.equal(cooked.progress.timer_ends_at, timer);
+  assert.equal(cooked.progress.revision, 1);
+  await a.request(
+    cookingPath,
+    "PATCH",
+    {
+      version: cooked.version,
+      revision: 0,
+      step: 0,
+      completed: false,
+      timer_ends_at: null,
+    },
+    409,
+  );
+  assert.equal((await a.request(cookingPath)).progress.timer_ends_at, timer);
+  const continued = await a.request(cookingPath, "PATCH", {
+    ...cooked.progress,
+    version: cooked.version,
+    timer_ends_at: null,
+  });
+  assert.equal(continued.progress.revision, 2);
+  assert.equal(continued.progress.timer_ends_at, null);
   await b.request(cookingPath, "GET", undefined, 403);
   await a.request(`${prefix}/meal-plans/${leftovers.id}`, "PATCH", {
     action: "servings",

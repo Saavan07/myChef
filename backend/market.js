@@ -172,8 +172,7 @@ function ranked(recipes, user, options = {}) {
         (familiar ? 18 : 0) -
         (goal === "quick" ? recipe.prep_time_minutes * 3 : 0) -
         (goal === "budget" ? money / 10 : 0) -
-        (budget != null ? Math.max(0, money - budget / slots) / 3 : 0) +
-        (recipe.id === "n01" ? 1 : 0);
+        (budget != null ? Math.max(0, money - budget / slots) / 3 : 0);
       const reasons = [];
       if (facts.covered.length)
         reasons.push("Uses your " + facts.covered.slice(0, 2).join(" and "));
@@ -194,14 +193,8 @@ function ranked(recipes, user, options = {}) {
 
 const goals = ["balanced", "quick", "budget", "pantry", "protein"];
 function generate(payload, user, all, history = []) {
-  const candidates = d
-    .matchingRecipes(all, user, payload.max_minutes)
-    .filter((r) => !r.custom);
-  const plan = d.generatePlan(
-    payload,
-    user,
-    candidates.length ? all.filter((r) => !r.custom) : all,
-  );
+  const plan = d.generatePlan(payload, user, all);
+  const candidates = d.matchingRecipes(all, user, plan.max_minutes);
   if (
     payload.recipe_ids !== undefined &&
     (!Array.isArray(payload.recipe_ids) ||
@@ -270,6 +263,68 @@ function generate(payload, user, all, history = []) {
   Object.assign(plan, { goal, cuisines: flavors, store, budget_cents: budget });
   return d.syncPlan(plan);
 }
+// Reserve stock for kept dinners first. A meal that's already been cooked
+// has already drawn from the pantry, including its leftover portions.
+function replan(plan, user, all, history = []) {
+  const candidates = d.matchingRecipes(all, user, plan.max_minutes);
+  const cooking = plan.entries.filter((e) => e.kind === "cook");
+  const open = cooking.filter((e) => !plan.completions?.[e.id] && !e.locked);
+  const used = cooking.filter((e) => !open.includes(e)).map((e) => e.recipe_id);
+  const recent = history
+    .filter((h) => h.kind === "cook")
+    .map((h) => h.recipe_id);
+  let stock = user.pantry,
+    budget = plan.budget_cents ?? null;
+  function reserve(facts) {
+    stock = facts.stock;
+    if (budget != null) budget -= facts.missing_cents || 0;
+  }
+  for (const entry of cooking.filter(
+    (e) => e.locked && !plan.completions?.[e.id],
+  )) {
+    const kept = candidates.find((r) => r.id === entry.recipe_id);
+    if (!kept)
+      throw new d.InputError(
+        "Unlock the dinner on " +
+          entry.date +
+          " first. It conflicts with your settings.",
+        422,
+      );
+    const facts = evaluate(kept, user, entry.servings, stock, plan.store);
+    if (facts.unavailable)
+      throw new d.InputError(
+        "The kept dinner on " +
+          entry.date +
+          " needs an unavailable item. Unlock it or update the price book.",
+        422,
+      );
+    reserve(facts);
+  }
+  for (const [index, entry] of open.entries()) {
+    const choices = ranked(candidates, user, {
+      servings: entry.servings,
+      stock,
+      used,
+      store: plan.store,
+      budget,
+      slots: open.length - index,
+      cuisines: plan.cuisines,
+      goal: plan.goal,
+      recent,
+    });
+    const choice =
+      choices.find((c) => c.recipe.id !== entry.recipe_id) || choices[0];
+    if (!choice)
+      throw new d.InputError(
+        "No dinners match your diet, time and store settings. Your existing plan was kept.",
+        422,
+      );
+    entry.recipe_id = choice.recipe.id;
+    used.push(entry.recipe_id);
+    reserve(choice.facts);
+  }
+  return d.syncPlan(plan);
+}
 function details(recipe) {
   return {
     ...recipe,
@@ -286,7 +341,12 @@ function explain(recipe, user, servings = 1, store = null) {
     user.pantry,
     store,
   );
-  return { ...recipe, ...facts, eligible: d.eligible(recipe, user) };
+  return {
+    ...recipe,
+    ...facts,
+    matches_diet: d.matchesDiet(recipe, user),
+    eligible: d.eligible(recipe, user),
+  };
 }
 module.exports = {
   food,
@@ -298,6 +358,7 @@ module.exports = {
   evaluate,
   ranked,
   generate,
+  replan,
   details,
   explain,
   goals,

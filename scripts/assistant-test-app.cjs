@@ -12,7 +12,9 @@ async function startTestApp(connection) {
   app.use(express.json());
   installUserRoutes(app, { assistant: connection });
   app.get("/app-config.js", (_req, res) =>
-    res.type("application/javascript").send("window.__APP_CONFIG__ = {};"),
+    res
+      .type("application/javascript")
+      .send("window.__APP_CONFIG__ = {disableOffline:true};"),
   );
   app.use(express.static(path.join(__dirname, "../frontend/public")));
   app.use((error, _req, res, _next) =>

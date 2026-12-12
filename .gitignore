@@ -49,3 +49,10 @@ frontend/node_modules/
 # Local test output
 test-results/
 playwright-report/
+
+# Compiled web assets and Xcode user state
+frontend/public/assets/
+frontend/public/worker.js
+**/xcuserdata/
+*.xcuserstate
+.DerivedData/

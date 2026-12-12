@@ -30,7 +30,15 @@ function shop(plan, user, all) {
 }
 
 async function photo(bytes) {
-  if (!Buffer.isBuffer(bytes) || !bytes.length)
+  if (
+    !Buffer.isBuffer(bytes) ||
+    !(
+      bytes.subarray(0, 3).toString("hex") === "ffd8ff" ||
+      bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a" ||
+      (bytes.subarray(0, 4).toString("ascii") === "RIFF" &&
+        bytes.subarray(8, 12).toString("ascii") === "WEBP")
+    )
+  )
     throw new d.InputError("Choose a JPEG, WebP or PNG photo.");
   try {
     const source = sharp(bytes, {
@@ -127,7 +135,10 @@ function install(app, { readUser, recipes, mutate, assistant = provider }) {
       recipes: all.map((r) =>
         m.explain(r, user, plan?.servings || 1, plan?.store),
       ),
-      variants: s.variants(all).filter((r) => d.eligible(r, user)),
+      variants: s
+        .variants(all)
+        .filter((r) => d.eligible(r, user))
+        .map((r) => m.explain(r, user, plan?.servings || 1, plan?.store)),
       recommendations: eligible
         .slice(0, 10)
         .map((x) => ({ id: x.recipe.id, reasons: x.reasons })),
@@ -145,7 +156,13 @@ function install(app, { readUser, recipes, mutate, assistant = provider }) {
       list,
       history: events,
       circle,
-      usage,
+      usage: usage.map((row) => ({
+        model: row.model,
+        requests: Number(row.requests),
+        measured: Number(row.measured),
+        input_tokens: Number(row.input_tokens),
+        output_tokens: Number(row.output_tokens),
+      })),
       assistant: !req.account.guest && assistant.configured(),
       stores: !req.account.guest && Boolean(process.env.GOOGLE_MAPS_API_KEY),
     });

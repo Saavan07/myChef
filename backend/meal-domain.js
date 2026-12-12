@@ -172,7 +172,13 @@ const families = {
   rice: ["rice noodles"],
   turkey: ["ground turkey"],
   lettuce: ["romaine lettuce"],
-  cheese: ["parmesan", "feta", "mozzarella"],
+  cheese: ["parmesan", "feta", "mozzarella", "caesar dressing"],
+  parmesan: ["caesar dressing"],
+  bread: ["croutons"],
+  beans: ["white beans", "kidney beans", "black beans", "pinto beans"],
+  "sesame seeds": ["hummus"],
+  coconut: ["coconut milk"],
+  lemon: ["lemon juice"],
   corn: ["corn taco shell", "corn tortilla"],
   chickpeas: ["hummus"],
   garlic: ["hummus", "salsa", "caesar dressing"],
@@ -231,13 +237,11 @@ function preferences(payload, recipes) {
     dietary_restrictions: restrictions,
   };
 }
-function eligible(recipe, user, maxMinutes = 180) {
+function matchesDiet(recipe, user) {
   if (
     !recipe.base_servings ||
     !recipe.ingredients.every((i) => typeof i === "object" && i.quantity > 0)
   )
-    return false;
-  if (recipe.meal_type !== "dinner" || recipe.prep_time_minutes > maxMinutes)
     return false;
   if (
     !(user.dietary_preferences || []).every((tag) =>
@@ -255,6 +259,13 @@ function eligible(recipe, user, maxMinutes = 180) {
         ).some((tag) => (i.allergens || []).includes(tag)),
     );
   });
+}
+function eligible(recipe, user, maxMinutes = 180) {
+  return (
+    recipe.meal_type === "dinner" &&
+    recipe.prep_time_minutes <= maxMinutes &&
+    matchesDiet(recipe, user)
+  );
 }
 function matchingRecipes(recipes, user, minutes) {
   preferences(
@@ -494,6 +505,7 @@ module.exports = {
   ingredientKey,
   addPantry,
   preferences,
+  matchesDiet,
   eligible,
   matchingRecipes,
   chooseRecipe,

@@ -4,7 +4,14 @@
     "dev": "node --watch backend/server.js",
     "test": "node --test tests/*.test.js",
     "test:integration": "node scripts/smoke-local.mjs && node scripts/kitchen-cycle-local.mjs && node scripts/assistant-check.mjs && node scripts/kitchen-plus.mjs",
-    "test:browser": "node scripts/browser-check.mjs && node scripts/assistant-browser.mjs"
+    "test:browser": "node scripts/browser-check.mjs && node scripts/assistant-browser.mjs && node scripts/sharing-browser.mjs && node scripts/accessibility-browser.mjs",
+    "build": "node scripts/build.mjs",
+    "prestart": "npm run build",
+    "predev": "npm run build",
+    "typecheck": "tsc --noEmit",
+    "watch": "node scripts/build.mjs --watch",
+    "check": "npm run typecheck && npm test",
+    "pretest:browser": "npm run build"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",

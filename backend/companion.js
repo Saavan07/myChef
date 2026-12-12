@@ -120,12 +120,20 @@ function local(payload, user, plan, all) {
   ]);
   const restrictions = [...user.dietary_restrictions],
     required = [];
-  let portion = input;
-  const removed = portion.match(
-    /\b(?:without|avoid|no|excluding) (.+?)(?= for | in | with | under | using | on |$)/,
-  );
-  if (removed) {
-    for (const part of removed[1].split(/\s+(?:or|and)\s+/)) {
+  let portion = input
+    .replace(/\bwith (?:something|a meal|a dinner|one)\b/g, "for something")
+    .replace(
+      /\bwith (?=(?:vegan|gluten[- ]free|vegetarian|cheaper|quicker|faster|affordable|quick)\b)/g,
+      "for ",
+    )
+    .replace(/\buse up /g, "use ");
+  const removed = [
+    ...portion.matchAll(
+      /\b(?:without|avoid|no|excluding) (.+?)(?= for | in | with | under | using | on |(?: and)? (?:without|avoid|no|excluding) |$)/g,
+    ),
+  ];
+  for (const clause of removed) {
+    for (const part of clause[1].split(/\s+(?:or|and)\s+/)) {
       const term = d.normalizeName(part);
       if (!names.has(term) && !Object.hasOwn(d.exclusionGroups, term))
         return dialog(
@@ -133,7 +141,10 @@ function local(payload, user, plan, all) {
         );
       restrictions.push(term);
     }
-    portion = portion.replace(removed[0], "");
+    portion = portion
+      .replace(clause[0], "")
+      .replace(/\s+and\s*$/, "")
+      .trim();
   }
   const named = all.find((r) => portion.includes(lower(r.name)));
   const withFood = portion.match(
@@ -145,7 +156,9 @@ function local(payload, user, plan, all) {
     !/\b(pantry|what i have|my ingredients)\b/.test(withFood[1])
   ) {
     for (const part of withFood[1].split(/\s+(?:and)\s+/)) {
-      const term = d.normalizeName(part.replace(/^(my|some|the) /, ""));
+      const term = d.normalizeName(
+        part.replace(/^(my|some|the) /, "").replace(/ please$/, ""),
+      );
       if (!names.has(term))
         return dialog(
           "I couldn't match that ingredient. Try ‘Find dinners with spinach’ or ‘Use my pantry’.",
@@ -186,7 +199,7 @@ function local(payload, user, plan, all) {
     !time &&
     !named &&
     !required.length &&
-    !removed &&
+    !removed.length &&
     !/\b(pantry|fast|protein|cheaper|cheap|budget|affordable|cook|meal|dinner|vegetarian|vegan|gluten|quick|suggest|ideas)\b/.test(
       input,
     )
@@ -205,14 +218,12 @@ function local(payload, user, plan, all) {
     return dialog(
       "I couldn't find a matching dinner. Try a different ingredient or more time. Your plan is unchanged.",
     );
-  const result = candidates
-    .slice(0, 3)
-    .map((x) => ({
-      id: x.recipe.id,
-      reasons: x.reasons,
-      missing_cents: x.facts.missing_cents,
-      servings,
-    }));
+  const result = candidates.slice(0, 3).map((x) => ({
+    id: x.recipe.id,
+    reasons: x.reasons,
+    missing_cents: x.facts.missing_cents,
+    servings,
+  }));
   return {
     action: target ? "swap" : "suggest",
     entry_id: target?.id,
