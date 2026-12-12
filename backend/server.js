@@ -644,8 +644,10 @@ async function start() {
       ),
     60 * 60 * 1000,
   ).unref();
-  app.listen(port, host, () => {
-    console.log(`MyChef API available at http://${host}:${port}`);
+  const listener = app.listen(port, host, () => {
+    const actualPort = listener.address().port;
+    console.log(`myChef API available at http://${host}:${actualPort}`);
+    if (process.env.NODE_ENV === "test") process.send?.({ port: actualPort });
   });
 }
 

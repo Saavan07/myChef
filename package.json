@@ -1,5 +1,9 @@
 {
+  "name": "mychef",
+  "private": true,
+  "description": "Meal planning, grocery shopping and guided cooking on iPhone and the web.",
   "scripts": {
+    "verify": "node scripts/verify.mjs",
     "start": "node backend/server.js",
     "dev": "node --watch backend/server.js",
     "test": "node --test tests/*.test.js",
