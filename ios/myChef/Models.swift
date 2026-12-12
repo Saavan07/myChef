@@ -348,10 +348,15 @@ enum KitchenFormat {
     return n + " " + unit + (plural ? "s" : "")
   }
   static func durationLabel(_ seconds: Int) -> String {
-    [(seconds / 3600, "hour"), (seconds % 3600 / 60, "minute"), (seconds % 60, "second")]
-      .filter { $0.0 > 0 }
-      .map { String($0.0) + " " + $0.1 + ($0.0 == 1 ? "" : "s") }
-      .joined(separator: " and ")
+    var parts: [String] = []
+    let values: [(Int, String)] = [
+      (seconds / 3600, "hour"), (seconds % 3600 / 60, "minute"), (seconds % 60, "second"),
+    ]
+    for (count, label) in values where count > 0 {
+      let suffix = count == 1 ? "" : "s"
+      parts.append("\(count) \(label)\(suffix)")
+    }
+    return parts.joined(separator: " and ")
   }
   static func clock(_ end: Date, now: Date = Date()) -> String {
     let secs = max(0, Int(end.timeIntervalSince(now).rounded(.up)))
