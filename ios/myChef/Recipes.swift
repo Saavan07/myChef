@@ -179,6 +179,7 @@ struct RecipeScreen: View {
             .foregroundStyle(Color.pine)
         }
       }
+      if let note = r.experience?.note { Callout(text: note, symbol: "book") }
       if let facts = r.nutrition {
         VStack(alignment: .leading, spacing: 12) {
           Text("Per serving, estimated").font(.footnote.bold()).foregroundStyle(Color.muted)

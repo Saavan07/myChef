@@ -124,9 +124,13 @@ export function Cook({ entry }: { entry: Entry }) {
   const last = k.history.find(
     (h) =>
       h.recipe_id === entry.recipe_id &&
+      h.kind === entry.kind &&
       h.entry_id !== entry.id &&
       h.feedback.notes,
   );
+  const experience =
+    entry.kind === "cook" &&
+    k.recipes.find((r) => r.id === entry.recipe_id)?.experience;
   const speech = !demo && !!window.speechSynthesis;
   function load() {
     fail("");
@@ -535,6 +539,7 @@ export function Cook({ entry }: { entry: Entry }) {
               </button>
             )}
           </div>
+          {experience && <p className="inset">{experience.note}</p>}
           {last && (
             <p className="inset">
               Last time you wrote, “{last.feedback.notes}”

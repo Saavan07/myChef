@@ -2005,6 +2005,29 @@ var myChefRules = (() => {
           examples: cost.examples
         };
       }
+      function experience(id, events, servings = null) {
+        const batches = events.filter(
+          (e) => e.recipe_id === id && e.kind === "cook" && (servings == null || e.servings === servings)
+        );
+        const times = batches.map((e) => e.feedback?.actual_minutes).filter(
+          (minutes2) => Number.isInteger(minutes2) && minutes2 > 0 && minutes2 <= 1440
+        ).slice(0, 3).sort((a, b) => a - b);
+        const portions = batches.find((e) => e.feedback?.portions)?.feedback.portions ?? null;
+        if (!times.length && !portions) return null;
+        const minutes = times.length === 2 ? Math.round((times[0] + times[1]) / 2) : times[Math.floor(times.length / 2)] ?? null;
+        const time = minutes == null ? "" : times.length === 1 ? "You logged " + minutes + " min last time." : "Your typical time is " + minutes + " min across " + times.length + " recent cooks.";
+        const size = {
+          about_right: "The portions felt right.",
+          too_large: "You found the portions generous.",
+          too_small: "You wanted larger portions."
+        }[portions];
+        return {
+          minutes,
+          samples: times.length,
+          portions,
+          note: [time, size].filter(Boolean).join(" ")
+        };
+      }
       function ranked(recipes, user, options = {}) {
         const {
           servings = 1,
@@ -2015,7 +2038,9 @@ var myChefRules = (() => {
           slots = 1,
           cuisines: cuisines2 = [],
           goal = "balanced",
-          recent = []
+          recent = [],
+          history = [],
+          max_minutes = 120
         } = options;
         return recipes.map((recipe) => {
           const facts = evaluate(recipe, user, servings, stock, store);
@@ -2025,7 +2050,11 @@ var myChefRules = (() => {
           const familiar = recent.slice(0, 5).includes(recipe.id);
           const money = facts.missing_cents ?? 3e4;
           const protein = recipe.nutrition?.protein || 0;
-          const rank = (favorite ? 23 : 0) + (flavor ? 29 : 0) + facts.pantry_percent * (goal === "pantry" ? 1.6 : 0.54) + (goal === "protein" ? Math.min(50, protein) : 0) - repeats * 200 - (familiar ? 18 : 0) - (goal === "quick" ? recipe.prep_time_minutes * 3 : 0) - (goal === "budget" ? money / 10 : 0) - (budget != null ? Math.max(0, money - budget / slots) / 3 : 0);
+          const memory = experience(recipe.id, history, servings);
+          const over = memory?.minutes ? Math.max(0, memory.minutes - recipe.prep_time_minutes) : 0;
+          const late = memory?.minutes > max_minutes;
+          const timePenalty = Math.min(30, over * (memory?.samples === 1 ? 0.5 : 1)) * (goal === "quick" ? 2 : late ? 1 : 0);
+          const rank = (memory?.portions === "about_right" ? 6 : 0) - timePenalty + (favorite ? 23 : 0) + (flavor ? 29 : 0) + facts.pantry_percent * (goal === "pantry" ? 1.6 : 0.54) + (goal === "protein" ? Math.min(50, protein) : 0) - repeats * 200 - (familiar ? 18 : 0) - (goal === "quick" ? recipe.prep_time_minutes * 3 : 0) - (goal === "budget" ? money / 10 : 0) - (budget != null ? Math.max(0, money - budget / slots) / 3 : 0);
           const reasons = [];
           if (facts.covered.length)
             reasons.push("Uses your " + facts.covered.slice(0, 2).join(" and "));
@@ -2033,7 +2062,9 @@ var myChefRules = (() => {
           if (flavor) reasons.push(recipe.cuisine + " pick");
           if (goal === "protein" && protein)
             reasons.push("About " + protein + " g protein per serving");
-          if (goal === "quick" || recipe.prep_time_minutes <= 20)
+          if (memory?.minutes && (goal === "quick" || late))
+            reasons.push(memory.note);
+          else if (goal === "quick" || recipe.prep_time_minutes <= 20)
             reasons.push(recipe.prep_time_minutes + " minutes");
           if (goal === "budget" || budget != null)
             reasons.push("Prioritizes lower grocery cost");
@@ -2068,7 +2099,8 @@ var myChefRules = (() => {
           store: plan.store,
           cuisines: plan.cuisines,
           goal: plan.goal,
-          servings: target.servings
+          servings: target.servings,
+          max_minutes: plan.max_minutes
         };
       }
       var goals = ["balanced", "quick", "budget", "pantry", "protein"];
@@ -2110,6 +2142,8 @@ var myChefRules = (() => {
             store,
             budget: remaining,
             slots: cook.length - index,
+            max_minutes: plan.max_minutes,
+            history,
             cuisines: flavors,
             goal,
             recent: history.filter((h) => h.kind === "cook").map((h) => h.recipe_id)
@@ -2170,6 +2204,8 @@ var myChefRules = (() => {
             store: plan.store,
             budget,
             slots: open.length - index,
+            max_minutes: plan.max_minutes,
+            history,
             cuisines: plan.cuisines,
             goal: plan.goal,
             recent
@@ -2217,6 +2253,7 @@ var myChefRules = (() => {
         price,
         quote,
         evaluate,
+        experience,
         ranked,
         replacementOptions,
         generate,
@@ -3714,7 +3751,8 @@ var myChefRules = (() => {
         const prefs = d.forPlan(user, plan);
         const explained = (recipe) => ({
           ...m.explain(recipe, user, plan?.servings || 1, plan?.store),
-          fits_plan: d.matchesDiet(recipe, prefs)
+          fits_plan: d.matchesDiet(recipe, prefs),
+          experience: m.experience(recipe.id, events)
         });
         const prices = user.kitchen.prices;
         const eligible = m.ranked(
@@ -3723,7 +3761,9 @@ var myChefRules = (() => {
           {
             servings: plan?.servings || 1,
             goal: plan?.goal || "balanced",
-            recent: events.map((r) => r.recipe_id),
+            recent: events.filter((e) => e.kind === "cook").map((r) => r.recipe_id),
+            history: events,
+            max_minutes: plan?.max_minutes,
             cuisines: plan?.cuisines,
             store: plan?.store
           }
@@ -4726,7 +4766,9 @@ var myChefRules = (() => {
         const candidates = m.ranked(pool, user, {
           ...target ? m.replacementOptions(user, plan, target, all) : { used: plan?.recipe_ids || [], store: plan?.store },
           goal,
-          servings
+          servings,
+          max_minutes: max,
+          history
         });
         if (!candidates.length)
           return dialog(

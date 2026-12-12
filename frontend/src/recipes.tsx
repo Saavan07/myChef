@@ -759,6 +759,9 @@ export function Details({ recipe: r }: { recipe: Recipe }) {
                   : " at example prices")
               : ""}
           </small>
+          {active.experience && (
+            <p className="inset">{active.experience.note}</p>
+          )}
           {r.substitution && (
             <p>
               {title(r.substitution.to)} replaces {r.substitution.from}. The

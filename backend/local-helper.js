@@ -219,6 +219,8 @@ function local(payload, user, plan, all, history = []) {
       : { used: plan?.recipe_ids || [], store: plan?.store }),
     goal,
     servings,
+    max_minutes: max,
+    history,
   });
   if (!candidates.length)
     return dialog(

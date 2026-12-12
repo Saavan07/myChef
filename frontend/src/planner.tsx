@@ -221,6 +221,12 @@ export function Planner() {
                                     ? " including leftovers"
                                     : "")}
                         </small>
+                        {!done &&
+                          !leftover &&
+                          !!r?.experience?.minutes &&
+                          r.experience.minutes > p.max_minutes && (
+                            <small>{r.experience.note}</small>
+                          )}
                       </span>
                     </button>
                     <div className="plan-controls">

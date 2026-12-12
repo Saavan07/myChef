@@ -119,6 +119,7 @@ import XCTest
     let archived = try XCTUnwrap(store.kitchen?.history.first)
     XCTAssertNil(archived.planId)
     XCTAssertEqual(archived.feedback.actualMinutes, 21)
+    XCTAssertEqual(store.kitchen?.recipe(meal.recipeId)?.experience?.minutes, 21)
     XCTAssertEqual(archived.photo, second)
     let data = try await store.device.image(second)
     XCTAssertEqual(data, jpeg)
@@ -130,6 +131,7 @@ import XCTest
     try await store.write("/history/" + meal.id, method: "DELETE")
     try await store.refresh()
     XCTAssertTrue(store.kitchen?.history.isEmpty == true)
+    XCTAssertNil(store.kitchen?.recipe(meal.recipeId)?.experience)
     let removed = try await store.device.image(second)
     XCTAssertNil(removed)
   }

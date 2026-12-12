@@ -24,6 +24,12 @@ export type Recipe = {
   dietary_tags: string[];
   base_servings: number;
   prep_time_minutes: number;
+  experience?: {
+    minutes: number | null;
+    portions: string | null;
+    samples: number;
+    note: string;
+  } | null;
   matches_diet?: boolean;
   fits_plan?: boolean;
   eligible: boolean;

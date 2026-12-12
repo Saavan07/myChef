@@ -76,6 +76,7 @@ function snapshot(
   const explained = (recipe) => ({
     ...m.explain(recipe, user, plan?.servings || 1, plan?.store),
     fits_plan: d.matchesDiet(recipe, prefs),
+    experience: m.experience(recipe.id, events),
   });
   const prices = user.kitchen.prices;
   const eligible = m.ranked(
@@ -84,7 +85,9 @@ function snapshot(
     {
       servings: plan?.servings || 1,
       goal: plan?.goal || "balanced",
-      recent: events.map((r) => r.recipe_id),
+      recent: events.filter((e) => e.kind === "cook").map((r) => r.recipe_id),
+      history: events,
+      max_minutes: plan?.max_minutes,
       cuisines: plan?.cuisines,
       store: plan?.store,
     },

@@ -493,3 +493,78 @@ test("AI composition offers only known components and records provider usage wit
     { status: 422 },
   );
 });
+
+test("journal timing uses three recent cooks, excludes reheats and never leaks private notes", () => {
+  const logged = (minutes, servings = 2, kind = "cook", portions = null) => ({
+    recipe_id: "n01",
+    servings,
+    kind,
+    feedback: { actual_minutes: minutes, portions, notes: "never copy this" },
+  });
+  const history = [
+    logged(2, 2, "leftover"),
+    logged(45, 2, "cook", "too_small"),
+    logged(140),
+    logged(41),
+    logged(5),
+  ];
+  const result = m.experience("n01", history);
+  assert.equal(result.minutes, 45);
+  assert.equal(result.samples, 3);
+  assert.equal(result.portions, "too_small");
+  assert(!JSON.stringify(result).includes("never copy this"));
+  assert.equal(m.experience("n01", history, 4), null);
+  assert.equal(m.experience("n01", history.slice(0, 1)), null);
+  assert.equal(m.experience("n01", [logged(18), logged(21)]).minutes, 20);
+  assert.equal(
+    m.experience("n01", [logged(null, 2, "cook", "about_right")]).minutes,
+    null,
+  );
+  assert.equal(m.experience("n01", []), null);
+  const core = require("../backend/kitchen-core");
+  const kitchen = core.snapshot(user(), all, history);
+  assert.deepEqual(
+    kitchen.recipes.find((r) => r.id === "n01").experience,
+    result,
+  );
+  assert(!JSON.stringify(core.catalog(all)).includes("experience"));
+});
+
+test("comparable slower batches inform ranking but keep original estimates, instructions and pinned meals", () => {
+  const a = dish("n01"),
+    b = { ...a, id: "z2" };
+  const history = [
+    {
+      recipe_id: "n01",
+      kind: "cook",
+      servings: 2,
+      feedback: { actual_minutes: 49 },
+    },
+  ];
+  const pairs = (servings, goal, records = history) =>
+    m.ranked([a, b], user(), {
+      goal,
+      history: records,
+      servings,
+      max_minutes: 35,
+    });
+  assert.equal(pairs(2, "quick")[0].recipe.id, "z2");
+  assert.equal(pairs(2, "balanced")[0].recipe.id, "z2");
+  assert.equal(pairs(4, "quick")[0].recipe.id, "n01");
+  assert.equal(
+    pairs(2, "quick", [])[0].rank,
+    pairs(2, "quick", [{ ...history[0], feedback: { actual_minutes: 3 } }])[0]
+      .rank,
+  );
+  assert.equal(
+    m.generate(
+      { ...options, days: 1, leftovers: false, recipe_id: "n01" },
+      user(),
+      all,
+      history,
+    ).entries[0].recipe_id,
+    "n01",
+  );
+  assert.equal(a.prep_time_minutes, 30);
+  assert.equal(pairs(2, "quick")[1].recipe.steps, a.steps);
+});

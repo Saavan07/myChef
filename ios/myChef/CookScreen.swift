@@ -183,6 +183,9 @@ struct CookScreen: View {
           ).hint()
         }
       }
+      if !c.entry.leftover, let note = store.kitchen?.recipe(c.recipe.id)?.experience?.note {
+        Callout(text: note, symbol: "book")
+      }
       if let first = c.recipe.substitution {
         Callout(text: "This version uses " + first.to + " in place of " + first.from + ".")
       }
@@ -228,7 +231,7 @@ struct CookScreen: View {
         }.buttonStyle(.chef(.soft)).disabled(store.busy)
       }.panel()
       if let note = store.kitchen?.history.first(where: {
-        $0.recipeId == c.recipe.id && !$0.feedback.notes.isEmpty
+        $0.recipeId == c.recipe.id && $0.kind == c.entry.kind && !$0.feedback.notes.isEmpty
       }) {
         VStack(alignment: .leading, spacing: 6) {
           Text("Your note from last time").font(.headline)

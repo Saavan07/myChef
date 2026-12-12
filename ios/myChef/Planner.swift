@@ -192,6 +192,11 @@ struct PlanRow: View {
             : "\(r.prepTimeMinutes) min · \(entry.servings) "
               + (entry.servings == 1 ? "serving" : "servings")
               + (entry.servings > plan.servings ? " with leftovers" : ""))
+        if !done && !entry.leftover, let history = r.experience, let minutes = history.minutes,
+          minutes > plan.maxMinutes
+        {
+          Text(history.note).hint()
+        }
         if !fits && !done {
           Text("This meal conflicts with your current settings.").font(.footnote.bold())
             .foregroundStyle(.orange)

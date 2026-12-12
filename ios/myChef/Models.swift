@@ -37,6 +37,12 @@ struct Recipe: Codable, Identifiable, Hashable {
   let baseServings, prepTimeMinutes: Int
   let matchesDiet, eligible, fitsPlan: Bool?
   let pantryPercent, costCents, missingCents: Int?
+  struct Experience: Codable, Hashable {
+    let note: String
+    let minutes: Int?
+    let samples: Int
+  }
+  let experience: Experience?
   let nutrition: Nutrition?
   let components: [String: String]?
   let substitution: Substitution?

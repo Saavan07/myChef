@@ -202,6 +202,8 @@ await withBrowser(async (client) => {
     await click("Cook", rows.first());
     await text("Cooking companion");
     await advance();
+    await field("Actual minutes").fill("46");
+    await dialog.getByRole("combobox", { name: "Portions" }).selectOption("too_small");
     await field("Private notes").fill("I added more salsa.");
     await sheet("Record dinner");
     await sheet("Photo & journal");
@@ -218,6 +220,7 @@ await withBrowser(async (client) => {
     await sheet("Plan dinner");
     await closed();
     assert.equal((await kitchen()).plans.length, 2);
+    await text(/You logged 46 min last time. You wanted larger portions./);
     await click("Kitchen settings");
     await sheet("Sign out");
     await text("What's for dinner?");
