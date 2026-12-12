@@ -167,6 +167,28 @@ small {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+.dinner-card,
+.transfer-qr {
+  margin: 0 auto;
+  width: min(100%, 320px);
+  height: auto;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+}
+.transfer-qr {
+  width: min(95%, 196px);
+  image-rendering: pixelated;
+  border-radius: 10px;
+}
+.file-label {
+  position: relative;
+  margin-bottom: 6px;
+  cursor: pointer;
+}
+.file-label:focus-within {
+  outline: 3px solid var(--forest);
+  outline-offset: 2px;
+}
 .layout {
   display: flex;
   align-items: flex-start;

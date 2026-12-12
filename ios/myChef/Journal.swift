@@ -130,6 +130,7 @@ struct MealScreen: View {
           Callout(text: "This meal doesn't match your current dinner settings.")
         }
         Button("View recipe") { store.show(.recipe(dish)) }.buttonStyle(.chef(.soft))
+        DinnerCardMaker(recipe: dish, meal: meal)
         if let sub = dish.substitution {
           Text("Made with " + sub.to + " in place of " + sub.from + ".").hint()
         }

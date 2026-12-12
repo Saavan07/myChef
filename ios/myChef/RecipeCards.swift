@@ -47,6 +47,7 @@ struct SendCode: View {
   var body: some View {
     DisclosureGroup(code.hasPrefix("MC1/W/") ? "Share a plan code" : "Share a recipe code") {
       VStack(alignment: .leading, spacing: 14) {
+        CodeBadge(code: code)
         Text(code).font(.footnote.monospaced()).textSelection(.enabled).fixedSize(
           horizontal: false, vertical: true)
         Text(
@@ -89,7 +90,8 @@ struct OpenCode: View {
   var body: some View {
     ChefScroll {
       if initial == nil {
-        Text("Paste a recipe or meal plan code from a friend.").font(.body)
+        ReadDinnerImage(code: $code)
+        Text("Or paste a recipe or meal plan code from a friend.").font(.body)
         TextField("myChef code", text: $code, axis: .vertical).textInputAutocapitalization(.never)
           .autocorrectionDisabled().lineLimit(2...6).fieldBox()
           .onChange(of: code) { _, _ in

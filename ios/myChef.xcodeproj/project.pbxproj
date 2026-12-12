@@ -20,6 +20,7 @@
 		4C98F5DB4D0BE167A464600A /* Recipes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71039AA1FCFAB9FCC8C5FC31 /* Recipes.swift */; };
 		4FC9075AB01CA5FB8F3C290D /* RecipeCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E1D7F04890FC583E2C60F93 /* RecipeCards.swift */; };
 		57015EC896F300ED158B5393 /* ConnectedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23D54DCDAEB62EC1A4343BFE /* ConnectedTests.swift */; };
+		5705D963B8D8471B57E2402C /* dinner-card.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 61D76DFFED09E324074B78D6 /* dinner-card.jpg */; };
 		576B54FF7AFAF4C6A56FC782 /* KitchenJourney.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88F71CCBCB3E569E9CA6A797 /* KitchenJourney.swift */; };
 		593B8AB6A1BF543EF5355898 /* KitchenBackup.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6F5A571FE1C18B73E5E9295 /* KitchenBackup.swift */; };
 		5F0A32981DE5B8F1617CAC8F /* Journal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F424B412D04763DC7951702 /* Journal.swift */; };
@@ -36,6 +37,7 @@
 		D16E10521DB02B70D4066B5D /* CookScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 562CD137E7DA2CD314FD6477 /* CookScreen.swift */; };
 		D5CF63C2569D6C46D2F86085 /* TodayScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24BD064A9255C366CBE69A23 /* TodayScreen.swift */; };
 		E546E7E082831EB9A7AE2340 /* Companion.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB4044AF08F33E1D0C65F1CE /* Companion.swift */; };
+		E5623DCBEDECD058FCC84C84 /* DinnerCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79DA2A0E5203C9C2C3244949 /* DinnerCard.swift */; };
 		F6F0857ACF82FC24E2910FFF /* BackupScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 577DB8C3ACB83B8BFA59D2E5 /* BackupScreen.swift */; };
 		FFBC0A49E2C5944ED350F385 /* Friends.swift in Sources */ = {isa = PBXBuildFile; fileRef = A32F520340AA5D2D316E7AD7 /* Friends.swift */; };
 /* End PBXBuildFile section */
@@ -76,7 +78,9 @@
 		5848D641EBA7E7C3F756461B /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		5BF737E2D48AE11E720E4FD9 /* food */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; name = food; path = ../frontend/public/food; sourceTree = "<group>"; };
 		5FDBED0B15BEE5DDAD5E742F /* DeviceKitchen.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeviceKitchen.swift; sourceTree = "<group>"; };
+		61D76DFFED09E324074B78D6 /* dinner-card.jpg */ = {isa = PBXFileReference; includeInIndex = 1; name = "dinner-card.jpg"; path = "../docs/images/dinner-card.jpg"; sourceTree = "<group>"; };
 		71039AA1FCFAB9FCC8C5FC31 /* Recipes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Recipes.swift; sourceTree = "<group>"; };
+		79DA2A0E5203C9C2C3244949 /* DinnerCard.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DinnerCard.swift; sourceTree = "<group>"; };
 		88F71CCBCB3E569E9CA6A797 /* KitchenJourney.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KitchenJourney.swift; sourceTree = "<group>"; };
 		9DDAE25B92F841133549502D /* DeviceTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeviceTests.swift; sourceTree = "<group>"; };
 		A32F520340AA5D2D316E7AD7 /* Friends.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Friends.swift; sourceTree = "<group>"; };
@@ -158,6 +162,7 @@
 				3E1D7F04890FC583E2C60F93 /* RecipeCards.swift */,
 				577DB8C3ACB83B8BFA59D2E5 /* BackupScreen.swift */,
 				A6F5A571FE1C18B73E5E9295 /* KitchenBackup.swift */,
+				79DA2A0E5203C9C2C3244949 /* DinnerCard.swift */,
 			);
 			name = myChef;
 			path = myChef;
@@ -173,6 +178,7 @@
 				5BF737E2D48AE11E720E4FD9 /* food */,
 				057644BCE664DA8C5648245A /* myChefTests */,
 				71BB81F0B1DE4E454AE03E11 /* myChefUITests */,
+				61D76DFFED09E324074B78D6 /* dinner-card.jpg */,
 			);
 			sourceTree = "<group>";
 		};
@@ -330,6 +336,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5705D963B8D8471B57E2402C /* dinner-card.jpg in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -360,6 +367,7 @@
 				4FC9075AB01CA5FB8F3C290D /* RecipeCards.swift in Sources */,
 				F6F0857ACF82FC24E2910FFF /* BackupScreen.swift in Sources */,
 				593B8AB6A1BF543EF5355898 /* KitchenBackup.swift in Sources */,
+				E5623DCBEDECD058FCC84C84 /* DinnerCard.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

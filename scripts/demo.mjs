@@ -53,6 +53,7 @@ for (const pkg of [
   "@fontsource-variable/dm-sans",
   "@fontsource-variable/fraunces",
   "@noble/hashes",
+  "jsqr",
 ]) {
   const license = await readFile(
     join(root, "node_modules", pkg, "LICENSE"),
@@ -60,6 +61,7 @@ for (const pkg of [
   );
   notices.push(pkg + "\n" + license);
 }
+notices.push(await readFile(join(root, "docs/qr-license.txt"), "utf8"));
 const policy =
   "default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'; script-src 'sha256-" +
   createHash("sha256").update(js).digest("base64") +

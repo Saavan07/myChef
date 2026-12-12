@@ -248,6 +248,24 @@ await withBrowser(async (client) => {
       .locator("input[type=file]")
       .setInputFiles("frontend/public/food/d1.webp");
     await text("Saved your private photo.");
+    await dialog
+      .locator("summary")
+      .filter({ hasText: "Make a dinner card" })
+      .click();
+    const includePhoto = field("Use my meal photo");
+    assert.equal(await includePhoto.isChecked(), false);
+    assert.equal(await field("Tip for a friend (optional)").inputValue(), "");
+    await includePhoto.check();
+    await field("Tip for a friend (optional)").fill(
+      "Fresh lime makes a difference.",
+    );
+    await sheet("Preview card");
+    await dialog.getByRole("link", { name: "Download card" }).waitFor();
+    await includePhoto.uncheck();
+    assert.equal(
+      await dialog.getByRole("link", { name: "Download card" }).count(),
+      0,
+    );
     await sheet("Close");
     await nav("Planner");
     await click("Cook fresh", rows.nth(1));

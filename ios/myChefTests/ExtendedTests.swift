@@ -36,6 +36,28 @@ import XCTest
     try await store.refresh(p.id)
     return p
   }
+  func testDinnerCardExchange() async throws {
+    let r = try XCTUnwrap(store.kitchen?.recipe("d1"))
+    let photo = try DinnerImage.render(
+      recipe: r, photo: nil, tip: "A squeeze of lemon goes a long way.")
+    let bytes = try XCTUnwrap(photo.pngData())
+    let attachment = XCTAttachment(data: bytes, uniformTypeIdentifier: "public.png")
+    attachment.name = "NativeCard"
+    attachment.lifetime = .keepAlways
+    add(attachment)
+    XCTAssertEqual(photo.cgImage?.width, 1080)
+    XCTAssertEqual(photo.cgImage?.height, 1350)
+    XCTAssertEqual(try DinnerImage.code(in: bytes), "MC1/R/d1")
+    let web = try XCTUnwrap(
+      Bundle(for: Self.self).url(forResource: "dinner-card", withExtension: "jpg"))
+    XCTAssertEqual(try DinnerImage.code(in: Data(contentsOf: web)), "MC1/R/d2")
+    let sample = "MC1/W/3/2/35/1/d1,n01"
+    XCTAssertEqual(
+      try DinnerImage.code(in: XCTUnwrap(DinnerImage.symbol(sample)?.pngData())), sample)
+    let other = try XCTUnwrap(DinnerImage.symbol("https://example.com")?.pngData())
+    XCTAssertThrowsError(try DinnerImage.code(in: other))
+    XCTAssertThrowsError(try DinnerImage.code(in: Data()))
+  }
   func testActualPurchasesOnlyOnceAndReplanning() async throws {
     let p = try await prepare()
     let k = try XCTUnwrap(store.kitchen)

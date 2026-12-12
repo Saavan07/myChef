@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CodeImage, ReadImage } from "./meal-card";
 import { ArrowRight, Copy, Share2, Inbox, Leaf } from "lucide-react";
 import { api, food } from "./api";
 import { type Recipe, type Plan, today, money } from "./model";
@@ -89,6 +90,7 @@ export function SendCode({ code, title }: { code: string; title: string }) {
         Send this code to a friend. In myChef, open Friends, choose Open a code
         and paste it there.
       </p>
+      <CodeImage code={code} />
       <div className="stack">
         <label htmlFor="portable-code">myChef code</label>
         <textarea
@@ -201,9 +203,21 @@ export function ReadCode({ initial = "" }: { initial?: string }) {
         }}
       >
         {!initial && (
+          <ReadImage
+            disabled={busy}
+            setCode={(value) => {
+              set(value);
+              setResult(null);
+              resize(undefined);
+              adjust(false);
+            }}
+          />
+        )}
+        {!initial && (
           <label>
             myChef code
             <textarea
+              aria-label="myChef code"
               required
               disabled={busy}
               rows={2}

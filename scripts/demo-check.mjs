@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 
 // Load the same single file a reviewer opens after unzipping. Disable the
@@ -110,6 +110,24 @@ try {
       await match("Saved to your journal");
       await sheet("Photo & journal");
       await match(/Photo uploads are available/);
+      await dialog
+        .locator("summary")
+        .filter({ hasText: "Make a dinner card" })
+        .click();
+      await field("Tip for a friend (optional)").fill(
+        "Save some fresh cilantro for the top.",
+      );
+      await sheet("Preview card");
+      const card = dialog.getByRole("link", { name: "Download card" });
+      await card.waitFor();
+      const png = Buffer.from(
+        (await card.getAttribute("href")).split(",")[1],
+        "base64",
+      );
+      const image = "test-results/dinner-card-" + width + ".png";
+      await writeFile(image, png);
+      assert.equal(png.readUInt32BE(16), 1080);
+      assert.equal(png.readUInt32BE(20), 1350);
       await sheet("Close");
       await button("Planner").click();
       await button("Share a plan code").click();
@@ -119,6 +137,24 @@ try {
       if (width === 390) await button("More").click();
       await button("Friends").click();
       await button("Open a code").click();
+      const reader = dialog.locator("input[type=file]");
+      await reader.setInputFiles("frontend/public/food/n01.webp");
+      await match(/Couldn't find a myChef code/);
+      await reader.setInputFiles("docs/images/ios-dinner-card.jpg");
+      await page.waitForFunction(
+        () => document.querySelector("dialog textarea")?.value === "MC1/R/d1",
+      );
+      await sheet("Preview code");
+      await button("Save to favorites", dialog).waitFor();
+      await reader.setInputFiles(image);
+      await page.waitForFunction(
+        () => document.querySelector("dialog textarea")?.value === "MC1/R/d2",
+      );
+      const id = await dialog.locator("textarea").inputValue();
+      assert.match(id, /^MC1\/R\/[a-z0-9.-]+$/);
+      assert.equal(id, "MC1/R/d2");
+      await sheet("Preview code");
+      await button("Save to favorites", dialog).waitFor();
       await field("myChef code").fill(code);
       await sheet("Preview code");
       await sheet("Save my copy");

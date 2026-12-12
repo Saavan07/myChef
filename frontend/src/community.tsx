@@ -1,4 +1,5 @@
 import { demo, food } from "./api";
+import { DinnerCard } from "./meal-card";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -301,6 +302,13 @@ export function RecordSheet({ event }: { event: Journal }) {
             )}
           </div>
         </>
+      )}
+      {r && (
+        <DinnerCard
+          key={e.entry_id}
+          recipe={r}
+          photo={e.photo ? thumbnail(k.user_id, e, r) : undefined}
+        />
       )}
       <div className="inset stack">
         <div className="between">

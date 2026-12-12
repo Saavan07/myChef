@@ -34,6 +34,11 @@ for (const font of ["dm-sans", "fraunces"]) {
     options.outdir + "/" + font + "-license.txt",
   );
 }
+await copyFile(
+  "node_modules/jsqr/LICENSE",
+  options.outdir + "/jsqr-license.txt",
+);
+await copyFile("docs/qr-license.txt", options.outdir + "/qr-license.txt");
 if (watch) {
   const ctx = await context(options);
   await ctx.watch();
