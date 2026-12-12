@@ -30,6 +30,8 @@ function client() {
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
+      if (path === "/session" || path === "/session/current")
+        assert.equal(response.headers.get("cache-control"), "no-store");
       const cookies = response.headers.getSetCookie();
       if (cookies.length) this.cookie = cookies.at(-1).split(";")[0];
       const result = await response.json();
@@ -49,6 +51,7 @@ const a = client(),
 let prefix, id, other;
 try {
   await guest.request("/health");
+  assert.equal(await guest.request("/session/current"), null);
   await guest.request("/session", "GET", undefined, 401);
   const credentials = {
     username: `smoke-${Date.now()}`,
@@ -65,6 +68,7 @@ try {
   users.push(other);
   prefix = `/users/${id}`;
   assert.equal((await a.request("/session")).user_id, id);
+  assert.equal((await a.request("/session/current")).user_id, id);
   const [[stored]] = await getPool().execute(
     "SELECT password FROM users WHERE id = ?",
     [id],
