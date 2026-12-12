@@ -101,7 +101,8 @@ struct PlannerScreen: View {
               store.go(.shopping)
             } label: {
               Label(
-                (k.list?.estimate?.price ?? "Groceries") + (k.list?.estimate == nil ? "" : " est."),
+                (k.list?.estimate?.price ?? "Groceries")
+                  + (k.list?.estimate == nil ? "" : " to buy"),
                 systemImage: "basket")
             }.font(.subheadline.bold())
           }
@@ -122,11 +123,15 @@ struct PlannerScreen: View {
         Button {
           store.change(
             p.path, ["version": p.version, "action": "replan"], method: "PATCH",
-            notice: "Replanned unlocked meals.")
+            notice: "Replanned dinners. Kept locked and started meals.")
         } label: {
           Label("Replan unlocked meals", systemImage: "arrow.clockwise")
         }
-        .buttonStyle(.chef(.soft)).disabled(store.busy || !p.entries.contains(where: p.editable))
+        .buttonStyle(.chef(.soft)).disabled(
+          store.busy || !p.entries.contains(where: { p.editable($0) && p.progress?[$0.id] == nil }))
+        if p.entries.contains(where: { p.progress?[$0.id] != nil && !p.finished($0) }) {
+          Text("Meals in progress stay in place.").hint()
+        }
         VStack(alignment: .leading, spacing: 8) {
           Text("Your plan").chefTitle()
           Text(KitchenFormat.goals.first { $0.0 == p.goal }?.1 ?? "A little of everything")

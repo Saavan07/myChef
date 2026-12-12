@@ -160,11 +160,23 @@ await withBrowser(async (client) => {
     assert.equal((await kitchen()).plan.store, null);
     await click("Review purchases");
     await field("Bought apple").fill("3");
+    await field(/^Receipt total/).fill("6.40");
     await sheet("Add to pantry");
     await closed();
     const updated = await kitchen();
     assert.equal(updated.pantry.find((i) => i.name === "apple").quantity, 3);
     assert.equal(updated.prices[0].cents, 350);
+    assert.equal(updated.list.spending.spent_cents, 640);
+    await page
+      .locator("summary")
+      .filter({ hasText: "Purchase history" })
+      .click();
+    await click("Edit total $6.40");
+    await field(/^Receipt total/, page).fill("5.49");
+    await click("Save total");
+    await button("Edit total $5.49").waitFor();
+    assert.equal((await kitchen()).list.spending.spent_cents, 549);
+    await layout("purchase");
     await nav("Planner");
     await click("Cook", rows.first());
     await text("Cooking companion");

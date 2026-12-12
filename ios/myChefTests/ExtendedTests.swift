@@ -49,11 +49,16 @@ import XCTest
     let payload: [String: Any] = [
       "version": 1, "operation_id": UUID().uuidString.lowercased(),
       "pantry_revision": k.pantryRevision, "items": [["key": rice.key, "quantity": 3]],
+      "total_cents": try ReceiptAmount.cents("7.43"),
     ]
     try await store.write(p.path + "/purchases", fields: payload)
     try await store.write(p.path + "/purchases", fields: payload)
     try await store.refresh()
     XCTAssertEqual(store.plan?.purchases?.count, 1)
+    XCTAssertEqual(store.kitchen?.list?.spending?.spentCents, 743)
+    XCTAssertThrowsError(try ReceiptAmount.cents("3.495"))
+    XCTAssertThrowsError(try ReceiptAmount.cents("-1"))
+    XCTAssertTrue(try ReceiptAmount.cents("") is NSNull)
     XCTAssertEqual(store.kitchen?.pantry.first?.quantity, 3)
     let answer: Suggestion = try await store.request(
       "/companion", method: "POST",
@@ -78,6 +83,13 @@ import XCTest
     XCTAssertEqual(store.plan?.entries[0].recipeId, dish.id)
     XCTAssertEqual(store.plan?.entries[1].recipeId, dish.id)
     XCTAssertTrue(store.plan?.entries[0].locked == true)
+    let id = try XCTUnwrap(store.plan?.purchases?.first?.id)
+    try await store.write(
+      p.path, method: "PATCH",
+      fields: ["version": 4, "action": "receipt", "receipt_id": id, "total_cents": 645])
+    try await store.refresh()
+    XCTAssertEqual(store.kitchen?.list?.spending?.spentCents, 645)
+    XCTAssertEqual(store.kitchen?.pantry.first?.quantity, 3)
   }
   func testDietChangeClosesShoppingAndCooking() async throws {
     let plan = try await prepare()

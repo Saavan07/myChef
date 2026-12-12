@@ -3,6 +3,7 @@
 const d = require("./meal-domain");
 const k = require("./kitchen-domain");
 const m = require("./market");
+const { spending } = require("./budget");
 const s = require("./recipe-studio");
 
 function shopping(user, plan, all) {
@@ -44,7 +45,13 @@ function shop(plan, user, all) {
     return summary;
   });
   const { items, ...estimate } = active;
-  return { ...list, shopping_list_items: items, comparisons, estimate };
+  return {
+    ...list,
+    shopping_list_items: items,
+    comparisons,
+    estimate,
+    spending: spending(plan, estimate),
+  };
 }
 
 function catalog(all) {
@@ -368,6 +375,13 @@ function editPlan(user, plan, payload, all, events) {
       locked: false,
     });
     if (plan.progress) delete plan.progress[entry.id];
+  } else if (payload.action === "receipt") {
+    const receipt = plan.purchases?.find((r) => r.id === payload.receipt_id);
+    if (!receipt || payload.total_cents === undefined)
+      throw new d.InputError(
+        "Choose a receipt and enter its total or clear the amount.",
+      );
+    receipt.total_cents = k.receiptTotal(payload.total_cents);
   } else if (payload.action === "store") {
     const name = payload.store;
     if (
@@ -380,7 +394,7 @@ function editPlan(user, plan, payload, all, events) {
   } else if (payload.action === "replan") {
     m.replan(plan, user, all, events);
   } else throw new d.InputError("Unknown plan change.");
-  if (!["lock", "store"].includes(payload.action)) plan.checked = [];
+  if (!["lock", "store", "receipt"].includes(payload.action)) plan.checked = [];
   plan.version++;
   return d.syncPlan(plan);
 }

@@ -6,6 +6,7 @@ struct ShoppingScreen: View {
   let k: Kitchen
   @State private var hideChecked = false
   @State private var buying = false
+  @State private var correcting: Receipt?
   var body: some View {
     ChefScroll {
       TopLine()
@@ -96,6 +97,13 @@ struct ShoppingScreen: View {
               ForEach(Array(history.reversed())) { receipt in
                 VStack(alignment: .leading, spacing: 5) {
                   Text(KitchenFormat.date(receipt.recordedAt)).font(.subheadline.bold())
+                  Button {
+                    correcting = receipt
+                  } label: {
+                    Label(
+                      receipt.totalCents.map { "Edit total " + KitchenFormat.price($0) }
+                        ?? "Add total", systemImage: "pencil")
+                  }.font(.subheadline.bold())
                   Text(receipt.items.map { $0.measure() + " " + $0.name }.joined(separator: ", "))
                     .hint()
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 9)
@@ -121,8 +129,10 @@ struct ShoppingScreen: View {
       guard store.tab == .shopping && store.connected else { return }
       while !Task.isCancelled {
         do { try await Task.sleep(for: .seconds(8)) } catch { return }
-        if store.sheet == nil && !buying { await store.refreshQuietly() }
+        if store.sheet == nil && !buying && correcting == nil { await store.refreshQuietly() }
       }
+    }.sheet(item: $correcting) { receipt in
+      if let p = k.plan { ReceiptCorrection(plan: p, receipt: receipt) }
     }.sheet(isPresented: $buying) {
       if let plan = k.plan, let list = k.list {
         PurchaseReview(plan: plan, items: list.checked, revision: k.pantryRevision)
@@ -137,6 +147,7 @@ struct ShoppingScreen: View {
   @ViewBuilder func summary(_ list: GroceryList, _ p: Plan) -> some View {
     VStack(alignment: .leading, spacing: 12) {
       if let quote = list.estimate {
+        if p.purchases?.isEmpty == false { Text("Still to buy (est.)").font(.footnote.bold()) }
         HStack(alignment: .firstTextBaseline) {
           Text(quote.price).font(.titleFace(.largeTitle))
           Spacer()
@@ -145,11 +156,21 @@ struct ShoppingScreen: View {
         if let packages = quote.packageTotal, quote.recorded > 0 {
           Text(KitchenFormat.price(packages) + " for whole packages").font(.subheadline.bold())
         }
+        if let s = list.spending, p.purchases?.isEmpty == false {
+          Text(
+            "Spent " + KitchenFormat.price(s.spentCents) + " · Projected "
+              + KitchenFormat.price(s.projectedCents) + (s.partial ? " (partial)" : "")
+          ).font(.subheadline.bold())
+          if s.missingTotals > 0 {
+            Text("Add missing totals in Purchase history to include them.").font(.footnote)
+          }
+        }
         if let target = p.budgetCents {
+          let projection = list.spending?.projectedCents ?? quote.cents
+          let note = list.spending?.partial == true ? " · Over by at least " : " · Over by "
           Text(
             "Target " + KitchenFormat.price(target)
-              + (quote.cents > target
-                ? " · Over by " + KitchenFormat.price(quote.cents - target) : "")
+              + (projection > target ? note + KitchenFormat.price(projection - target) : "")
           ).font(.subheadline.bold())
         }
         Text(
@@ -248,12 +269,85 @@ struct ShoppingScreen: View {
   }
 }
 
+struct ReceiptAmount: View {
+  @Binding var total: String
+  var body: some View {
+    Section {
+      TextField("Receipt total ($)", text: $total).keyboardType(.decimalPad)
+    } header: {
+      Text("Receipt total ($)")
+    } footer: {
+      Text("Include the full cost of the items you selected. Leave blank if unknown.")
+    }
+  }
+
+  static func cents(_ value: String) throws -> Any {
+    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    if trimmed.isEmpty { return NSNull() }
+    guard let dollars = KitchenFormat.decimal(trimmed), dollars >= 0, dollars <= 10000,
+      abs((dollars * 100).rounded() - dollars * 100) < 0.0000001
+    else { throw KitchenError("Enter a total from $0 to $10,000 with up to two decimal places.") }
+    return Int((dollars * 100).rounded())
+  }
+}
+
+struct ReceiptCorrection: View {
+  @Environment(KitchenStore.self) var store
+  @Environment(\.dismiss) var dismiss
+  let plan: Plan, receipt: Receipt
+  @State private var total: String
+  @State private var issue: String?
+  @State private var saving = false
+  init(plan: Plan, receipt: Receipt) {
+    self.plan = plan
+    self.receipt = receipt
+    _total = State(
+      initialValue: receipt.totalCents.map { String(format: "%.2f", Double($0) / 100) } ?? "")
+  }
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section(KitchenFormat.date(receipt.recordedAt)) {
+          ForEach(receipt.items.indices, id: \.self) { n in
+            let item = receipt.items[n]
+            Text(item.measure() + " " + item.name)
+          }
+        }
+        ReceiptAmount(total: $total)
+        if let issue { Text(issue).foregroundStyle(.red) }
+        Button("Save total") {
+          saving = true
+          Task {
+            defer { saving = false }
+            do {
+              let fields: [String: Any] = [
+                "action": "receipt", "version": plan.version, "receipt_id": receipt.id,
+                "total_cents": try ReceiptAmount.cents(total),
+              ]
+              try await store.write(plan.path, method: "PATCH", fields: fields)
+              try await store.refresh()
+              dismiss()
+              store.notify("Receipt updated.")
+            } catch { issue = error.localizedDescription }
+          }
+        }.buttonStyle(.chef())
+      }.chefForm().navigationTitle("Edit receipt").disabled(saving)
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) {
+            Button("Cancel") { dismiss() }.disabled(saving)
+          }
+        }.interactiveDismissDisabled(saving)
+    }
+  }
+}
+
 struct PurchaseReview: View {
   @Environment(KitchenStore.self) var store
   @Environment(\.dismiss) var dismiss
   let plan: Plan, items: [Grocery], revision: String
   @State private var quantities: [String: String]
   @State private var omitted = Set<String>()
+  @State private var total = ""
   @State private var operation = UUID().uuidString.lowercased()
   @State private var error: String?
   @State private var saving = false
@@ -293,6 +387,7 @@ struct PurchaseReview: View {
         } header: {
           Text("Check the amounts you actually bought")
         }
+        ReceiptAmount(total: $total)
         if let error { Text(error).foregroundStyle(.red) }
         Button("Add to pantry") { save() }.buttonStyle(.chef()).disabled(
           omitted.count == items.count || saving)
@@ -322,7 +417,7 @@ struct PurchaseReview: View {
           plan.path + "/purchases",
           fields: [
             "items": purchases, "version": plan.version, "pantry_revision": revision,
-            "operation_id": operation,
+            "operation_id": operation, "total_cents": try ReceiptAmount.cents(total),
           ])
         try await store.refresh()
         dismiss()

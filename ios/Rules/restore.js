@@ -124,6 +124,7 @@ function restore(source, fresh) {
       purchases: list(p.purchases ?? [], 50).map((receipt) => ({
         id: unique(receipt.id),
         recorded_at: stamp(receipt.recorded_at),
+        total_cents: k.receiptTotal(receipt.total_cents),
         items: list(receipt.items, 100).map(d.ingredient),
       })),
     };

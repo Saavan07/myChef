@@ -229,3 +229,76 @@ test("checklists keep manual items separate and compatible quantities share reta
   core.editPlan(u, p, { ...change, version: 2, store: null }, all);
   assert.equal(core.shop(p, u, all).estimate.recorded, 0);
 });
+test("known receipt totals and missing totals are distinct, including free items", () => {
+  const { spending } = require("../backend/budget");
+  const plan = {
+    purchases: [{ total_cents: 250 }, {}, { total_cents: 0 }],
+    budget_cents: 300,
+  };
+  assert.deepEqual(spending(plan, { cents: 150 }), {
+    spent_cents: 250,
+    projected_cents: 400,
+    partial: true,
+    missing_totals: 1,
+    remaining_cents: 50,
+  });
+  plan.purchases[1].total_cents = 100;
+  assert.equal(spending(plan).remaining_cents, 0);
+  assert.equal(spending(plan).partial, false);
+  assert.equal(spending(plan, { unpriced: 1 }).partial, true);
+  assert.equal(spending({}).remaining_cents, null);
+});
+test("a receipt edit leaves amounts and checks alone, replanning protects a paused cook and uses the unspent budget", () => {
+  const u = user();
+  const p = m.generate({ ...options, budget_cents: 3000 }, u, all);
+  const first = p.entries[0];
+  p.progress = {
+    [first.id]: {
+      recipe_id: first.recipe_id,
+      servings: first.servings,
+      timer_paused_seconds: 360,
+      step: 1,
+    },
+  };
+  const kept = structuredClone(first);
+  p.checked = ["tea"];
+  const id = randomUUID();
+  p.purchases = [{ id, items: [], total_cents: null }];
+  core.editPlan(
+    u,
+    p,
+    {
+      action: "receipt",
+      version: p.version,
+      receipt_id: id,
+      total_cents: 1340,
+    },
+    all,
+    [],
+  );
+  assert.deepEqual(p.checked, ["tea"]);
+  assert.deepEqual(u.pantry, []);
+  const expected = structuredClone(p);
+  expected.budget_cents -= 1340;
+  expected.purchases = [];
+  m.replan(expected, u, all);
+  core.editPlan(u, p, { action: "replan", version: p.version }, all, []);
+  assert.deepEqual(p.entries[0], kept);
+  assert.deepEqual(p.recipe_ids, expected.recipe_ids);
+  assert.equal(p.progress[first.id].timer_paused_seconds, 360);
+  const list = core.shop(p, u, all);
+  assert.equal(list.spending.projected_cents, list.estimate.cents + 1340);
+  core.editPlan(
+    u,
+    p,
+    {
+      action: "receipt",
+      version: p.version,
+      receipt_id: id,
+      total_cents: null,
+    },
+    all,
+    [],
+  );
+  assert.equal(core.shop(p, u, all).spending.missing_totals, 1);
+});

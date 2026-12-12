@@ -99,7 +99,7 @@ export type Plan = {
   leftover_warnings?: Record<string, string>;
   progress: Record<string, Progress>;
   checked: string[];
-  purchases?: { recorded_at: string; items: Ingredient[] }[];
+  purchases?: Receipt[];
   filters?: { dietary_preferences: string[]; dietary_restrictions: string[] };
   budget_cents?: number | null;
   store?: string | null;
@@ -129,7 +129,20 @@ export type Quote = {
   unpriced: number;
   package_total: number | null;
 };
+export type Receipt = {
+  id: string;
+  recorded_at: string;
+  total_cents?: number | null;
+  items: Ingredient[];
+};
 export type List = {
+  spending?: {
+    spent_cents: number;
+    projected_cents: number;
+    remaining_cents: number | null;
+    missing_totals: number;
+    partial: boolean;
+  };
   shopping_list_items: ListItem[];
   already_have_items: ListItem[];
   estimate: Quote | null;

@@ -117,17 +117,42 @@ try {
     operation_id: randomUUID(),
     version: plan.version,
     pantry_revision: list.pantry_revision,
+    total_cents: 844,
     items: selected.map((i) => ({
       key: i.key,
       quantity: i.name === "rice" ? 3 : i.quantity,
     })),
   };
   await b.request(`${path}/purchases`, "POST", purchase, 403);
+  await a.request(
+    `${path}/purchases`,
+    "POST",
+    { ...purchase, total_cents: -1 },
+    400,
+  );
   const receipts = await Promise.all([
     a.request(`${path}/purchases`, "POST", purchase),
     a.request(`${path}/purchases`, "POST", purchase),
   ]);
   assert.equal(receipts.filter((r) => r.duplicate).length, 1);
+  assert.equal(receipts[0].receipt.total_cents, 844);
+  const edit = {
+    action: "receipt",
+    receipt_id: purchase.operation_id,
+    version: plan.version,
+    total_cents: 929,
+  };
+  await b.request(path, "PATCH", edit, 403);
+  await a.request(path, "PATCH", { ...edit, total_cents: 1.2 }, 400);
+  await a.request(path, "PATCH", edit);
+  await a.request(path, "PATCH", edit, 409);
+  const snapshot = await a.request(prefix + "/kitchen?plan=" + plan.id);
+  assert.equal(snapshot.list.spending.spent_cents, 929);
+  assert.equal(
+    snapshot.list.spending.projected_cents,
+    929 + snapshot.list.estimate.cents,
+  );
+  assert.equal(snapshot.plan.purchases.length, 1);
   pantry = await a.request(`${prefix}/pantry`);
   assert.equal(pantry.pantry.find((i) => i.name === "rice").quantity, 4);
   assert.equal(pantry.pantry.find((i) => i.name === "apple").quantity, 3);

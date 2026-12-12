@@ -98,6 +98,7 @@ struct Meal: Codable, Identifiable, Hashable {
 }
 struct Receipt: Decodable, Identifiable {
   let id, recordedAt: String
+  let totalCents: Int?
   let items: [Ingredient]
 }
 struct Plan: Decodable, Identifiable {
@@ -170,6 +171,12 @@ struct Estimate: Decodable {
   var price: String { KitchenFormat.price(cents) + (unpriced > 0 ? " +" : "") }
 }
 struct GroceryList: Decodable {
+  struct Spending: Decodable {
+    let spentCents, projectedCents, missingTotals: Int
+    let remainingCents: Int?
+    let partial: Bool
+  }
+  let spending: Spending?
   let shoppingListItems, alreadyHaveItems: [Grocery]
   let warnings: [String]
   let estimate: Estimate?

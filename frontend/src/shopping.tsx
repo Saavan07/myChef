@@ -29,6 +29,7 @@ import {
   type ListItem,
   type PantryItem,
   type Observation,
+  type Receipt,
 } from "./model";
 
 function Units({
@@ -383,6 +384,90 @@ function ShoppingRow({ item: i }: { item: ListItem }) {
     </div>
   );
 }
+function ReceiptField({
+  value,
+  set,
+}: {
+  value: string;
+  set: (s: string) => void;
+}) {
+  return (
+    <label>
+      Receipt total ($)
+      <input
+        type="number"
+        inputMode="decimal"
+        min="0"
+        max="10000"
+        step=".01"
+        placeholder="Optional"
+        value={value}
+        onChange={(e) => set(e.target.value)}
+      />
+      <small>
+        Include the full cost of the items you selected. Leave blank if unknown.
+      </small>
+    </label>
+  );
+}
+const totalCents = (dollars: string) =>
+  dollars === "" ? null : Math.round(Number(dollars) * 100);
+function Trip({ receipt }: { receipt: Receipt }) {
+  const { planPath, kitchen, save, busy } = useSigned();
+  const [amount, set] = useState<string | null>(null);
+  return (
+    <div className="simple-row">
+      <b>{new Date(receipt.recorded_at).toLocaleString()}</b>
+      <p>{receipt.items.map((i) => measure(i) + " " + i.name).join(", ")}</p>
+      {amount == null ? (
+        <button
+          className="link"
+          onClick={() =>
+            set(
+              receipt.total_cents == null
+                ? ""
+                : (receipt.total_cents / 100).toFixed(2),
+            )
+          }
+        >
+          <PenLine />
+          {receipt.total_cents == null
+            ? "Add total"
+            : "Edit total " + money(receipt.total_cents)}
+        </button>
+      ) : (
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save(
+              planPath,
+              "PATCH",
+              {
+                action: "receipt",
+                version: kitchen.plan!.version,
+                receipt_id: receipt.id,
+                total_cents: totalCents(amount),
+              },
+              "Receipt updated.",
+              () => set(null),
+            );
+          }}
+        >
+          <ReceiptField value={amount} set={set} />
+          <div className="actions">
+            <button className="secondary" disabled={busy}>
+              Save total
+            </button>
+            <button type="button" className="link" onClick={() => set(null)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
 export function Shopping() {
   const {
     kitchen: k,
@@ -411,11 +496,10 @@ export function Shopping() {
       { action: "store", version: p.version, store },
       "Updated prices. Your dinners and checkmarks stayed the same.",
     );
-  const over = !!(
-    p?.budget_cents &&
-    estimate &&
-    p.budget_cents < estimate.cents
-  );
+  const spending = list?.spending;
+  const projected = spending?.projected_cents ?? estimate?.cents ?? 0;
+  const partial = spending?.partial ?? Boolean(estimate?.unpriced);
+  const over = p?.budget_cents != null && p.budget_cents < projected;
   const copy = () =>
     void run(
       () =>
@@ -586,23 +670,23 @@ export function Shopping() {
               {!!p.purchases?.length && (
                 <details className="inset">
                   <summary>Purchase history</summary>
-                  {p.purchases.map((receipt) => (
-                    <div className="simple-row" key={receipt.recorded_at}>
-                      <b>{new Date(receipt.recorded_at).toLocaleString()}</b>
-                      <p>
-                        {receipt.items
-                          .map((i) => measure(i) + " " + i.name)
-                          .join(", ")}
-                      </p>
-                    </div>
-                  ))}
+                  {p.purchases
+                    .slice()
+                    .reverse()
+                    .map((receipt) => (
+                      <Trip key={receipt.id} receipt={receipt} />
+                    ))}
                 </details>
               )}
             </section>
             <div className="stack side-blocks">
               {estimate && (
                 <div className="dark-card">
-                  <p className="eyebrow">Estimated groceries</p>
+                  <p className="eyebrow">
+                    {p.purchases?.length
+                      ? "Still to buy (est.)"
+                      : "Estimated groceries"}
+                  </p>
                   <h2>
                     {money(estimate.cents)}
                     {estimate.unpriced ? " +" : ""}
@@ -619,11 +703,33 @@ export function Shopping() {
                   {estimate.package_total != null && estimate.recorded > 0 && (
                     <p>{money(estimate.package_total)} for whole packages</p>
                   )}
+                  {!!p.purchases?.length && spending && (
+                    <>
+                      <p>
+                        <b>
+                          {money(spending.spent_cents)} spent
+                          {spending.missing_totals > 0
+                            ? " so far (partial)"
+                            : ""}
+                        </b>{" "}
+                        · {money(projected)} projected
+                        {partial ? " (partial)" : ""}
+                      </p>
+                      {spending.missing_totals > 0 && (
+                        <p>
+                          Missing {spending.missing_totals}{" "}
+                          {spending.missing_totals === 1 ? "total" : "totals"}.
+                          Add in Purchase history.
+                        </p>
+                      )}
+                    </>
+                  )}
                   {p.budget_cents != null && (
                     <p>
                       {over ? "Over" : "Target"} {money(p.budget_cents)}
                       {over
-                        ? " by " + money(estimate.cents - p.budget_cents)
+                        ? (partial ? " by at least " : " by ") +
+                          money(projected - p.budget_cents)
                         : ""}
                     </p>
                   )}
@@ -731,13 +837,18 @@ export function Purchases() {
     review.items.map((i) => String(i.quantity)),
   );
   const [omit, skip] = useState<number[]>([]);
+  const [amount, setAmount] = useState("");
   function purchase() {
     const items = review.items.flatMap((i, n) =>
       omit.includes(n) ? [] : [{ key: i.key, quantity: +qty[n] }],
     );
     void run(
       async () => {
-        await api(planPath + "/purchases", "POST", { ...review, items });
+        await api(planPath + "/purchases", "POST", {
+          ...review,
+          items,
+          total_cents: totalCents(amount),
+        });
         await refresh();
       },
       () => {
@@ -795,6 +906,7 @@ export function Purchases() {
             </label>
           </div>
         ))}
+        <ReceiptField value={amount} set={setAmount} />
         <Submit disabled={omit.length === review.items.length}>
           Add to pantry
         </Submit>

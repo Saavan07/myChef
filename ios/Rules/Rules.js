@@ -1653,6 +1653,9 @@ var myChefRules = (() => {
         } else item.quantity = quantity;
         return pantryResult(user);
       }
+      function receiptTotal(value) {
+        return value == null ? null : d.number(value, "Receipt total in cents", 0, 1e6, true);
+      }
       function recordPurchases(user, plan, payload, recipes) {
         if (!/^[a-f0-9-]{36}$/.test(payload.operation_id || ""))
           throw new d.InputError("Please reopen the purchase review and try again.");
@@ -1696,6 +1699,7 @@ var myChefRules = (() => {
             manual_id: item.manual ? item.id : null
           };
         });
+        const total = receiptTotal(payload.total_cents);
         let next = structuredClone(user.pantry);
         for (const item of items) next = d.addPantry(next, item);
         if (next.length > 200 || next.some((i) => i.quantity > 1e5))
@@ -1711,6 +1715,7 @@ var myChefRules = (() => {
         const receipt = {
           id: payload.operation_id,
           recorded_at: (/* @__PURE__ */ new Date()).toISOString(),
+          total_cents: total,
           items
         };
         plan.purchases ||= [];
@@ -1896,6 +1901,7 @@ var myChefRules = (() => {
         ensureRemainingMealsMatch,
         setPantryAmount,
         recordPurchases,
+        receiptTotal,
         cookingUsage,
         feedback,
         finishDinner,
@@ -1995,18 +2001,31 @@ var myChefRules = (() => {
         }
         return { total, best, missing };
       }
+      function spending(plan, estimate = {}) {
+        const receipts = plan.purchases || [];
+        const spent = receipts.reduce((n, r) => n + (r.total_cents ?? 0), 0);
+        const missing = receipts.filter((r) => r.total_cents == null).length;
+        return {
+          spent_cents: spent,
+          missing_totals: missing,
+          projected_cents: spent + (estimate.cents || 0),
+          partial: missing > 0 || Boolean(estimate.unpriced),
+          remaining_cents: plan.budget_cents == null ? null : Math.max(0, plan.budget_cents - spent)
+        };
+      }
       function improve(user, plan, all, pool, open, price) {
         if (plan.budget_cents == null || !open.length) return;
+        const target = spending(plan).remaining_cents;
         const cart = basket(user, plan, all, price);
         const remaining = [...open];
         while (remaining.length) {
-          const change = cart.best(remaining, pool, plan.budget_cents);
+          const change = cart.best(remaining, pool, target);
           if (!change) break;
           change.entry.recipe_id = change.dish.id;
           remaining.splice(remaining.indexOf(change.entry), 1);
         }
       }
-      module.exports = { basket, improve };
+      module.exports = { basket, improve, spending };
     }
   });
 
@@ -2218,7 +2237,7 @@ var myChefRules = (() => {
       }
       function replacementOptions(user, plan, target, all) {
         let stock = user.pantry;
-        let budget = plan.budget_cents ?? null;
+        let budget = budgetSearch.spending(plan).remaining_cents;
         const used = [];
         if (budget != null)
           budget -= quote(
@@ -2318,10 +2337,12 @@ var myChefRules = (() => {
         user = d.forPlan(user, plan);
         const candidates = d.matchingRecipes(all, user, plan.max_minutes);
         const cooking = plan.entries.filter((e) => e.kind === "cook");
-        const open = cooking.filter((e) => !plan.completions?.[e.id] && !e.locked);
+        const open = cooking.filter(
+          (e) => !plan.completions?.[e.id] && !plan.progress?.[e.id] && !e.locked
+        );
         const used = cooking.filter((e) => !open.includes(e)).map((e) => e.recipe_id);
         const recent = history.filter((h) => h.kind === "cook").map((h) => h.recipe_id);
-        let stock = user.pantry, budget = plan.budget_cents ?? null;
+        let stock = user.pantry, budget = budgetSearch.spending(plan).remaining_cents;
         if (budget != null)
           budget -= quote(
             user.shopping_list_items || [],
@@ -2333,18 +2354,18 @@ var myChefRules = (() => {
           if (budget != null) budget -= facts.missing_cents || 0;
         }
         for (const entry of cooking.filter(
-          (e) => e.locked && !plan.completions?.[e.id]
+          (e) => !open.includes(e) && !plan.completions?.[e.id]
         )) {
           const kept = candidates.find((r) => r.id === entry.recipe_id);
           if (!kept)
             throw new d.InputError(
-              "Unlock the dinner on " + entry.date + " first. It conflicts with your settings.",
+              "Review the saved dinner on " + entry.date + " first. It conflicts with your settings.",
               422
             );
           const facts = evaluate(kept, user, entry.servings, stock, plan.store);
           if (facts.unavailable)
             throw new d.InputError(
-              "The kept dinner on " + entry.date + " needs an unavailable item. Unlock it or update the price book.",
+              "The kept dinner on " + entry.date + " needs an unavailable item. Review it or update the price book.",
               422
             );
           reserve(facts);
@@ -3855,6 +3876,7 @@ var myChefRules = (() => {
       var d = require_meal_domain();
       var k = require_kitchen_domain();
       var m = require_market();
+      var { spending } = require_budget();
       var s = require_recipe_studio();
       function shopping(user, plan, all) {
         user = d.forPlan(user, plan);
@@ -3886,7 +3908,13 @@ var myChefRules = (() => {
           return summary;
         });
         const { items, ...estimate } = active;
-        return { ...list, shopping_list_items: items, comparisons, estimate };
+        return {
+          ...list,
+          shopping_list_items: items,
+          comparisons,
+          estimate,
+          spending: spending(plan, estimate)
+        };
       }
       function catalog(all) {
         const guest = { pantry: [], favorites: [], kitchen: { prices: [] } };
@@ -4164,6 +4192,13 @@ var myChefRules = (() => {
             locked: false
           });
           if (plan.progress) delete plan.progress[entry.id];
+        } else if (payload.action === "receipt") {
+          const receipt = plan.purchases?.find((r) => r.id === payload.receipt_id);
+          if (!receipt || payload.total_cents === void 0)
+            throw new d.InputError(
+              "Choose a receipt and enter its total or clear the amount."
+            );
+          receipt.total_cents = k.receiptTotal(payload.total_cents);
         } else if (payload.action === "store") {
           const name = payload.store;
           if (name !== null && (typeof name !== "string" || !user.kitchen.prices.some((i) => i.store === name)))
@@ -4172,7 +4207,7 @@ var myChefRules = (() => {
         } else if (payload.action === "replan") {
           m.replan(plan, user, all, events);
         } else throw new d.InputError("Unknown plan change.");
-        if (!["lock", "store"].includes(payload.action)) plan.checked = [];
+        if (!["lock", "store", "receipt"].includes(payload.action)) plan.checked = [];
         plan.version++;
         return d.syncPlan(plan);
       }
@@ -5690,6 +5725,7 @@ var myChefRules = (() => {
             purchases: list(p.purchases ?? [], 50).map((receipt) => ({
               id: unique(receipt.id),
               recorded_at: stamp(receipt.recorded_at),
+              total_cents: k.receiptTotal(receipt.total_cents),
               items: list(receipt.items, 100).map(d.ingredient)
             }))
           };

@@ -103,15 +103,30 @@ function basket(user, plan, recipes, price) {
   return { total, best, missing };
 }
 
+function spending(plan, estimate = {}) {
+  const receipts = plan.purchases || [];
+  const spent = receipts.reduce((n, r) => n + (r.total_cents ?? 0), 0);
+  const missing = receipts.filter((r) => r.total_cents == null).length;
+  return {
+    spent_cents: spent,
+    missing_totals: missing,
+    projected_cents: spent + (estimate.cents || 0),
+    partial: missing > 0 || Boolean(estimate.unpriced),
+    remaining_cents:
+      plan.budget_cents == null ? null : Math.max(0, plan.budget_cents - spent),
+  };
+}
+
 function improve(user, plan, all, pool, open, price) {
   if (plan.budget_cents == null || !open.length) return;
+  const target = spending(plan).remaining_cents;
   const cart = basket(user, plan, all, price);
   const remaining = [...open];
   while (remaining.length) {
-    const change = cart.best(remaining, pool, plan.budget_cents);
+    const change = cart.best(remaining, pool, target);
     if (!change) break;
     change.entry.recipe_id = change.dish.id;
     remaining.splice(remaining.indexOf(change.entry), 1);
   }
 }
-module.exports = { basket, improve };
+module.exports = { basket, improve, spending };

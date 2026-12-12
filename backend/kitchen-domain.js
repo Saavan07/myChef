@@ -79,6 +79,11 @@ function setPantryAmount(user, itemId, payload) {
   } else item.quantity = quantity;
   return pantryResult(user);
 }
+function receiptTotal(value) {
+  return value == null
+    ? null
+    : d.number(value, "Receipt total in cents", 0, 1000000, true);
+}
 function recordPurchases(user, plan, payload, recipes) {
   if (!/^[a-f0-9-]{36}$/.test(payload.operation_id || ""))
     throw new d.InputError("Please reopen the purchase review and try again.");
@@ -127,6 +132,7 @@ function recordPurchases(user, plan, payload, recipes) {
       manual_id: item.manual ? item.id : null,
     };
   });
+  const total = receiptTotal(payload.total_cents);
   let next = structuredClone(user.pantry);
   for (const item of items) next = d.addPantry(next, item);
   if (next.length > 200 || next.some((i) => i.quantity > 100000))
@@ -142,6 +148,7 @@ function recordPurchases(user, plan, payload, recipes) {
   const receipt = {
     id: payload.operation_id,
     recorded_at: new Date().toISOString(),
+    total_cents: total,
     items,
   };
   plan.purchases ||= [];
@@ -348,6 +355,7 @@ module.exports = {
   ensureRemainingMealsMatch,
   setPantryAmount,
   recordPurchases,
+  receiptTotal,
   cookingUsage,
   feedback,
   finishDinner,

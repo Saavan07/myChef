@@ -272,7 +272,7 @@ function ranked(recipes, user, options = {}) {
 // leftover already counts in the source batch's servings.
 function replacementOptions(user, plan, target, all) {
   let stock = user.pantry;
-  let budget = plan.budget_cents ?? null;
+  let budget = budgetSearch.spending(plan).remaining_cents;
   const used = [];
   if (budget != null)
     budget -= quote(
@@ -399,13 +399,15 @@ function replan(plan, user, all, history = []) {
   user = d.forPlan(user, plan);
   const candidates = d.matchingRecipes(all, user, plan.max_minutes);
   const cooking = plan.entries.filter((e) => e.kind === "cook");
-  const open = cooking.filter((e) => !plan.completions?.[e.id] && !e.locked);
+  const open = cooking.filter(
+    (e) => !plan.completions?.[e.id] && !plan.progress?.[e.id] && !e.locked,
+  );
   const used = cooking.filter((e) => !open.includes(e)).map((e) => e.recipe_id);
   const recent = history
     .filter((h) => h.kind === "cook")
     .map((h) => h.recipe_id);
   let stock = user.pantry,
-    budget = plan.budget_cents ?? null;
+    budget = budgetSearch.spending(plan).remaining_cents;
   if (budget != null)
     budget -= quote(
       user.shopping_list_items || [],
@@ -417,12 +419,12 @@ function replan(plan, user, all, history = []) {
     if (budget != null) budget -= facts.missing_cents || 0;
   }
   for (const entry of cooking.filter(
-    (e) => e.locked && !plan.completions?.[e.id],
+    (e) => !open.includes(e) && !plan.completions?.[e.id],
   )) {
     const kept = candidates.find((r) => r.id === entry.recipe_id);
     if (!kept)
       throw new d.InputError(
-        "Unlock the dinner on " +
+        "Review the saved dinner on " +
           entry.date +
           " first. It conflicts with your settings.",
         422,
@@ -432,7 +434,7 @@ function replan(plan, user, all, history = []) {
       throw new d.InputError(
         "The kept dinner on " +
           entry.date +
-          " needs an unavailable item. Unlock it or update the price book.",
+          " needs an unavailable item. Review it or update the price book.",
         422,
       );
     reserve(facts);

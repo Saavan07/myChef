@@ -149,7 +149,7 @@ export function Planner() {
             <button className="link" onClick={() => go("Shopping")}>
               <ShoppingBasket />
               {k.list?.estimate && !k.list.estimate.unpriced
-                ? money(k.list.estimate.cents) + " est."
+                ? money(k.list.estimate.cents) + " to buy"
                 : "Shopping list"}
               <ArrowRight />
             </button>
@@ -384,7 +384,7 @@ export function Planner() {
                     planPath,
                     "PATCH",
                     { version: p.version, action: "replan" },
-                    "Replanned unlocked dinners.",
+                    "Replanned dinners. Kept locked and started meals.",
                   )
                 }
                 disabled={
@@ -393,6 +393,7 @@ export function Planner() {
                     (e) =>
                       e.kind === "leftover" ||
                       e.locked ||
+                      p.progress?.[e.id] ||
                       p.completions?.[e.id],
                   )
                 }
@@ -400,6 +401,9 @@ export function Planner() {
                 <RefreshCw />
                 Replan unlocked meals
               </button>
+              {p.entries.some(
+                (e) => p.progress?.[e.id] && !p.completions?.[e.id],
+              ) && <small>Meals in progress stay in place.</small>}
             </div>
           </div>
         </>
