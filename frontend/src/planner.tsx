@@ -41,6 +41,9 @@ import {
   type Recipe,
   type Journal,
   type Modal,
+  type WeekPreview,
+  type ShoppingChange,
+  type Suggestion,
 } from "./model";
 const weekday = (value: string) => day(value, { weekday: "long" });
 const dateLabel = (value: string) =>
@@ -1080,48 +1083,14 @@ export function Manage() {
     </Sheet>
   );
 }
-type WeekPreview = {
-  dates: Pick<Entry, "date" | "kind" | "recipe_id">[];
-  max_minutes: number;
-  budget_cents: number | null;
-  store: string | null;
-  quote: {
-    total_cents: number | null;
-    count: number;
-    items: string[];
-    unpriced: number;
-  };
-};
-type ShoppingChange = {
-  message: string;
-  added: string[];
-  removed: string[];
-  changed: string[];
-};
-type Suggestion = {
-  draft?: WeekPreview;
-  proposal_id?: string;
-  request?: {
-    message: string;
-    plan_id?: string;
-    local_date: string;
-    operation_id: string;
-  };
-  message: string;
-  action: string;
-  entry_id?: string;
-  version?: number;
-  recipes: {
-    id: string;
-    reasons: string[];
-    missing_cents: number | null;
-    changes?: ShoppingChange;
-    dish?: Recipe;
-    servings: number;
-  }[];
-};
 type Message = { role: "user" | "assistant"; content: string };
-export function Helper({ savings = false }: { savings?: boolean }) {
+export function Helper({
+  savings = false,
+  preview,
+}: {
+  savings?: boolean;
+  preview?: Suggestion;
+}) {
   const {
     kitchen: k,
     planPath,
@@ -1129,6 +1098,7 @@ export function Helper({ savings = false }: { savings?: boolean }) {
     recipe,
     go,
     open,
+    replace,
     run,
     refresh,
     notify,
@@ -1136,7 +1106,7 @@ export function Helper({ savings = false }: { savings?: boolean }) {
   } = useSigned();
   const p = k.plan;
   const [text, type] = useState(savings ? "Find a cheaper swap" : ""),
-    [result, display] = useState<Suggestion | null>(null),
+    [result, display] = useState<Suggestion | null>(preview ?? null),
     [ai, enable] = useState(false);
   const [conversation, setConversation] = useState<Message[]>([]),
     [receipt, setReceipt] = useState<{
@@ -1145,7 +1115,17 @@ export function Helper({ savings = false }: { savings?: boolean }) {
       day: string;
       version: number;
     } | null>(null);
-  const auto = useRef(savings);
+  const auto = useRef(savings && !preview);
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const revise = (value: string) => {
+    type(value);
+    display(null);
+    requestAnimationFrame(() => editor.current?.focus());
+  };
+  function explore(sheet: Modal) {
+    if (result?.request) replace({ kind: "helper", preview: result });
+    open(sheet);
+  }
   useEffect(() => {
     if (auto.current) {
       auto.current = false;
@@ -1266,84 +1246,97 @@ export function Helper({ savings = false }: { savings?: boolean }) {
       title="Ask myChef"
       eyebrow={ai ? "AI meal swaps" : "Local kitchen helper"}
     >
-      {k.assistant && p && (
-        <div className="chips">
-          {["Local", "AI swap"].map((v, i) => (
-            <Choice
-              key={v}
-              selected={!!i === ai}
-              onClick={() => {
-                enable(!!i);
-                display(null);
-                setConversation([]);
-                setReceipt(null);
-                type("");
-              }}
-            >
-              {v}
-            </Choice>
-          ))}
-        </div>
+      {!result?.request && (
+        <>
+          {k.assistant && p && (
+            <div className="chips">
+              {["Local", "AI swap"].map((v, i) => (
+                <Choice
+                  key={v}
+                  selected={!!i === ai}
+                  onClick={() => {
+                    enable(!!i);
+                    display(null);
+                    setConversation([]);
+                    setReceipt(null);
+                    type("");
+                  }}
+                >
+                  {v}
+                </Choice>
+              ))}
+            </div>
+          )}
+          <p>
+            {ai
+              ? "A clear request changes one cooking day and its leftovers immediately. Your message, plan, pantry and dietary settings go to OpenAI."
+              : "Draft a week, build a bowl, swap dinner or add groceries. Review changes before saving. No AI credits needed."}
+          </p>
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              ask();
+            }}
+          >
+            <label>
+              Your request
+              <textarea
+                ref={editor}
+                aria-label="Your request"
+                value={text}
+                onChange={(e) => type(e.target.value)}
+                placeholder={quick}
+                rows={2}
+                maxLength={ai ? 800 : 300}
+                required
+              />
+            </label>
+            <Submit disabled={!text.trim()}>
+              <Send />
+              {receipt?.text === text.trim()
+                ? "Retry request"
+                : ai
+                  ? "Send AI swap"
+                  : "Ask myChef"}
+            </Submit>
+          </form>
+          <small>Try a request</small>
+          <div className="chips">
+            {(ai
+              ? [
+                  quick,
+                  "Swap " +
+                    (exampleDay ? weekday(exampleDay.date) : "Monday") +
+                    " for something with spinach",
+                ]
+              : [
+                  quick,
+                  "Plan 5 vegan dinners for 2 under $35 with leftovers",
+                  ...(p
+                    ? ["Find a cheaper swap", "Add 2 cups of rice to my list"]
+                    : []),
+                  "Use my pantry",
+                  "What groceries do I need?",
+                  "Make a bowl with chickpeas and spinach",
+                  "Find dinners with spinach",
+                  "Cheap vegetarian dinners",
+                ]
+            ).map((v) => (
+              <button
+                className="choice"
+                key={v}
+                onClick={() => {
+                  type(v);
+                  editor.current?.focus();
+                }}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+        </>
       )}
-      <p>
-        {ai
-          ? "A clear request changes one cooking day and its leftovers immediately. Your message, plan, pantry and dietary settings go to OpenAI."
-          : "Draft a week, build a bowl, swap dinner or add groceries. Review changes before saving. No AI credits needed."}
-      </p>
-      <div className="chips">
-        {(ai
-          ? [
-              quick,
-              "Swap " +
-                (exampleDay ? weekday(exampleDay.date) : "Monday") +
-                " for something with spinach",
-            ]
-          : [
-              quick,
-              "Plan 5 vegan dinners for 2 under $35 with leftovers",
-              ...(p
-                ? ["Find a cheaper swap", "Add 2 cups of rice to my list"]
-                : []),
-              "Use my pantry",
-              "What groceries do I need?",
-              "Make a bowl with chickpeas and spinach",
-              "Find dinners with spinach",
-              "Cheap vegetarian dinners",
-            ]
-        ).map((v) => (
-          <button className="choice" key={v} onClick={() => type(v)}>
-            {v}
-          </button>
-        ))}
-      </div>
-      <form
-        className="stack"
-        onSubmit={(e) => {
-          e.preventDefault();
-          ask();
-        }}
-      >
-        <label>
-          Your request
-          <textarea
-            aria-label="Your request"
-            value={text}
-            onChange={(e) => type(e.target.value)}
-            placeholder={quick}
-            rows={2}
-            maxLength={ai ? 800 : 300}
-            required
-          />
-        </label>
-        <Submit disabled={!text.trim()}>
-          <Send />
-          {receipt?.text === text.trim()
-            ? "Retry request"
-            : ai
-              ? "Send AI swap"
-              : "Ask myChef"}
-        </Submit>
-      </form>
       {result && (
         <div
           className="inset stack helper-response"
@@ -1356,15 +1349,7 @@ export function Helper({ savings = false }: { savings?: boolean }) {
               <button
                 type="button"
                 className="link"
-                onClick={() => {
-                  type(result.request!.message);
-                  display(null);
-                  document
-                    .querySelector<HTMLTextAreaElement>(
-                      'textarea[aria-label="Your request"]',
-                    )
-                    ?.focus();
-                }}
+                onClick={() => revise(result.request!.message)}
               >
                 Edit request
               </button>
@@ -1400,7 +1385,7 @@ export function Helper({ savings = false }: { savings?: boolean }) {
               <div key={x.id} className="stack">
                 <button
                   className="plan-dish"
-                  onClick={() => open({ kind: "recipe", recipe: r })}
+                  onClick={() => explore({ kind: "recipe", recipe: r })}
                 >
                   <img className="thumb" src={food(r.image)} alt="" />
                   <span>
@@ -1413,7 +1398,12 @@ export function Helper({ savings = false }: { savings?: boolean }) {
                     <small>{x.reasons.join(", ")}</small>
                   </span>
                 </button>
-                {x.changes && <ShoppingImpact impact={x.changes} />}
+                {x.changes && (
+                  <ShoppingImpact
+                    impact={x.changes}
+                    expanded={result.recipes.length === 1}
+                  />
+                )}
                 {result.action === "swap" ? (
                   <button
                     className="secondary"
@@ -1425,7 +1415,7 @@ export function Helper({ savings = false }: { savings?: boolean }) {
                 ) : (
                   <button
                     className="secondary"
-                    onClick={() => open({ kind: "schedule", recipe: r })}
+                    onClick={() => explore({ kind: "schedule", recipe: r })}
                   >
                     Add to plan
                   </button>
@@ -1434,6 +1424,15 @@ export function Helper({ savings = false }: { savings?: boolean }) {
             );
           })}
         </div>
+      )}
+      {result?.request && (
+        <button
+          className="secondary"
+          disabled={busy}
+          onClick={() => revise("")}
+        >
+          Ask something else
+        </button>
       )}
       {(conversation.length > 0 || receipt) && (
         <button
@@ -1452,9 +1451,15 @@ export function Helper({ savings = false }: { savings?: boolean }) {
   );
 }
 
-function ShoppingImpact({ impact }: { impact: ShoppingChange }) {
+function ShoppingImpact({
+  impact,
+  expanded,
+}: {
+  impact: ShoppingChange;
+  expanded: boolean;
+}) {
   return (
-    <details className="helper-changes">
+    <details className="helper-changes" open={expanded}>
       <summary>Shopping changes</summary>
       <p>{impact.message}</p>
       {(["added", "removed", "changed"] as const).map(

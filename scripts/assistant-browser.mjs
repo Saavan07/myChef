@@ -67,6 +67,11 @@ try {
       await button("Add to plan", dialog).first().waitFor();
       await dialog.locator(".plan-dish").first().click();
       await text("Ingredients", dialog);
+      await sheet("Back");
+      await button("Add to plan", dialog).first().waitFor();
+      assert.equal(await field("Your request").count(), 0);
+      await sheet("Ask something else");
+      assert.equal(await field("Your request").inputValue(), "");
       await sheet("Close");
       await ask();
       await field("Your request").fill("Swap Monday with something quicker");
@@ -74,11 +79,12 @@ try {
       await button(/^Swap to /, dialog)
         .first()
         .waitFor();
-      await dialog
+      const changes = dialog
         .locator("summary")
         .filter({ hasText: "Shopping changes" })
-        .first()
-        .click();
+        .first();
+      if (!(await changes.evaluate((el) => el.parentElement.open)))
+        await changes.click();
       await dialog
         .getByText(/Estimated list/)
         .first()

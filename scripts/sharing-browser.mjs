@@ -90,10 +90,7 @@ await withBrowser(async (client) => {
   await guest.nav("Shopping");
   await guest.click("Find a cheaper swap");
   await guest.text(/to save an estimated/, guest.dialog);
-  await guest.dialog
-    .locator("summary")
-    .filter({ hasText: "Shopping changes" })
-    .click();
+  assert.equal(await guest.field("Your request").count(), 0);
   await guest.text(/Estimated list/, guest.dialog);
   await guest.layout("cheaper");
   await guest.sheet(/^Swap to /);

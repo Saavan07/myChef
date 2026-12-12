@@ -75,11 +75,12 @@ try {
       assert.equal(await page.locator(".plan-row").count(), 3);
       await button("Today").click();
       await ask("Swap today for a different dinner");
-      await dialog
+      const changes = dialog
         .locator("summary")
         .filter({ hasText: "Shopping changes" })
-        .first()
-        .click();
+        .first();
+      if (!(await changes.evaluate((el) => el.parentElement.open)))
+        await changes.click();
       await match(/Estimated list/, dialog);
       await sheet(/^Swap to /);
       await dialog.waitFor({ state: "hidden" });

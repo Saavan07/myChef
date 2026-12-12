@@ -236,6 +236,46 @@ export type Tab =
   | "Pantry"
   | "Journal"
   | "Friends";
+export type WeekPreview = {
+  dates: Pick<Entry, "date" | "kind" | "recipe_id">[];
+  max_minutes: number;
+  budget_cents: number | null;
+  store: string | null;
+  quote: {
+    total_cents: number | null;
+    count: number;
+    items: string[];
+    unpriced: number;
+  };
+};
+export type ShoppingChange = {
+  message: string;
+  added: string[];
+  removed: string[];
+  changed: string[];
+};
+export type Suggestion = {
+  draft?: WeekPreview;
+  proposal_id?: string;
+  request?: {
+    message: string;
+    plan_id?: string;
+    local_date: string;
+    operation_id: string;
+  };
+  message: string;
+  action: string;
+  entry_id?: string;
+  version?: number;
+  recipes: {
+    id: string;
+    reasons: string[];
+    missing_cents: number | null;
+    changes?: ShoppingChange;
+    dish?: Recipe;
+    servings: number;
+  }[];
+};
 export type Modal =
   | {
       kind:
@@ -253,7 +293,7 @@ export type Modal =
         | "buy"
         | "confirmGuest";
     }
-  | { kind: "helper"; savings?: boolean }
+  | { kind: "helper"; savings?: boolean; preview?: Suggestion }
   | { kind: "recipe"; recipe: Recipe }
   | {
       kind: "planner";
