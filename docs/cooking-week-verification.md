@@ -1,4 +1,6 @@
-# First cooking week: verification
+# First cooking week
+
+This page records the October build. See the [current checks](verification-current.md) for the iPhone and web apps.
 
 Verified locally on October 24, 2026. This extends the [October 13 baseline](verification.md); that earlier record describes the prototype before these changes.
 

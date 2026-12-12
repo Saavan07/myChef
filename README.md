@@ -1,99 +1,87 @@
 # myChef
 
-A meal-planning app for students cooking for themselves. Choose dinners for the week, use what is already in your pantry, shop for the missing amounts, and follow the recipes on your phone.
+I started working on myChef with three classmates at Illinois. The part I kept coming back to was the shopping list. If I swap tonight's dinner, what do I still need to buy? What if I already bought the groceries, or I was counting on the leftovers for tomorrow?
 
-I worked on myChef with Ayush Chandra, Sam Tewari, and Tanish Mittal for CS 222 at the University of Illinois Urbana-Champaign in Spring 2026. My work focused on frontend flows and shopping-list logic: matching ingredient names, aggregating quantities, and supporting manual items. This repository preserves our team history and contribution notes.
+I kept working on those questions after the course. Today myChef runs on iPhone and the web. Pick a few dinners, adjust them to fit your kitchen, shop for what you're missing and pick up where you left off while cooking.
 
-[October 2026 verification](docs/verification.md) covered **12 successful local API checks** and the browser flow from registration through meal planning, meal swaps, and saved shopping data. I've continued working on planning, shopping, and guided cooking since the class ended.
+**[Download the offline demo](https://github.com/Saavan07/myChef/raw/refs/heads/main/demo/myChef-demo.zip)** · [Run on iPhone](#run-on-iphone) · [Run the web app](#run-the-web-app) · [Test results](docs/verification-current.md)
 
-## The first cooking week
+<p align="center">
+  <img alt="Today's dinner on iPhone, lemon paprika salmon" src="docs/images/ios-today.webp" width="31%">
+  <img alt="A proposed vegan dinner plan with a grocery estimate and reserved leftovers" src="docs/images/ios-draft.webp" width="31%">
+  <img alt="A cooking step with an option to read aloud or ask a question" src="docs/images/ios-cook.webp" width="31%">
+</p>
 
-- Plan 1-7 consecutive dinners with a start date, number of people, and cooking-time limit.
-- Cook extra for the following night. Leftover portions are included in the original batch and counted once in the shopping list.
-- Keep selected dinners, replan the others, swap a meal, or change portions. Conflicting edits from another tab require a reload.
-- Ask the optional AI assistant for a meal swap by day, ingredient, or cooking time. It uses the existing recipe collection and updates linked leftovers and the shopping list while keeping saved dietary restrictions.
-- Save measured pantry amounts. Shopping subtracts available quantities across the entire selected plan, converts compatible units, and retains intentional extra purchases.
-- Check off purchases and review the actual amounts bought before adding them to the pantry. Correct remaining stock directly when needed.
-- Follow a phone-friendly cooking view with scaled ingredients, saved steps, and a timer that resumes after reload.
-- Review actual ingredient use when finishing a dinner. Tracked stock is deducted once, leftovers do not consume raw ingredients twice, and the shopping list covers remaining cooking days.
-- Save optional observations about actual time, portion size, and what to change next time. Undo a finished dinner to restore only the stock that was deducted.
-- Choose from 17 recipes, including 12 dinners. Dietary settings apply to generation and swaps. Conflicting older plans require changes before shopping or cooking.
-- Sign in with a server-verified session. Passwords are salted and hashed, session cookies are HttpOnly, and private routes check account ownership.
+## Try a week in two minutes
 
-The cooking workflow is verified locally with the real API and MySQL database. Assistant workflow tests inject model responses; live language interpretation still needs validation with an API key. This is not a hosted public release or a claim of allergy safety. See [milestone verification](docs/cooking-week-verification.md).
+Unzip the [demo](demo/myChef-demo.zip) and open `myChef.html` in a desktop browser. It starts with a sample kitchen. Everything runs in the tab. Reload to start over.
 
-## Run locally
+1. Open **Ask myChef** and enter "Plan 3 vegan dinners for 2 under $20 with leftovers". Review the ingredients and save the plan.
+2. Return to **Today** and ask "Swap today for a different dinner". Expand **Shopping changes** to see which amounts change before picking a replacement.
+3. Check **Shopping**, then go back to **Today** and start cooking. Type "Set a timer for five minutes". Move ahead one step, close the recipe and resume it.
+4. Record dinner and make a shareable card with a tip. A friend can open the recipe from the card and adapt it to their kitchen.
 
-Requires Node.js 22 or newer, npm, and Docker Compose. Node.js 24 and MySQL 8.4 were used for verification.
+The demo needs no installation, account or API key. Use the iPhone app to keep a private kitchen or the connected app to try shared lists and photo messages.
+
+![The offline demo with tonight's dinner, five days of meals, a shopping list and a starter pantry](docs/images/web-demo-today.webp)
+
+## What changes when dinner changes
+
+- **Pantry.** Paste a list like `1 1/2 cups rice, 8 tbsp rice, 4 eggs`. Check the combined amounts and mark food to use first. The planner counts each amount once across the week.
+- **Planner.** Plan one to seven dinners for one to eight people. Choose a cooking time, dietary settings, budget and nights for leftovers. Keep the meals you like, swap one ingredient, build a bowl or replan the open nights.
+- **Shopping.** Compare store prices you enter, see whole packages alongside the quantities you need and try a cheaper swap. Checking an item marks it in the store. Confirm what you bought to update the pantry and record a receipt.
+- **Cooking.** Follow scaled instructions, ask about ingredients or substitutions, pause a timer and resume a saved step. Review what you used when you finish. Serving leftovers never deducts the original ingredients twice.
+- **Journal.** Add your own photo, notes, portions and actual cooking time. Cook a favorite again. Your previous batches help myChef estimate how long the next one might take.
+- **Friends.** Share a recipe or week with a code or QR card. With connected accounts, exchange cooked meals, photos and tips, reply to a friend, copy a plan or check off a shared shopping list together.
+
+[See a grocery estimate, a meal swap and a shared dinner](docs/verification-current.md) · [How the planner and cooking companion work](docs/how-it-works.md)
+
+## Run on iPhone
+
+Open [ios/myChef.xcodeproj](ios/myChef.xcodeproj) in Xcode, choose the **myChef** scheme and select an iPhone simulator. Press **Run**. I tested with Xcode 26.1.1. The app targets iOS 17 and later.
+
+The app opens a private kitchen on the device. The recipes, planner, cooking guide and journal work offline. No Node installation or server is needed. Use **Kitchen settings** to create a password-protected backup before erasing or moving your kitchen.
+
+To try two accounts, start the web app below. A Debug build in Simulator can sign in to that server. The device and connected kitchens stay separate. Device and Release builds default to local use unless configured with an HTTPS server. See [connection and backup details](docs/how-it-works.md).
+
+## Run the web app
+
+Use Node.js 24, npm and Docker Compose with Docker running. From the repository root, run the following commands.
 
 ```sh
 npm ci
-docker compose -f compose.local.yml up -d
-cp backend/.env.example backend/.env
+docker compose -p mychef-cooking-week -f compose.local.yml up -d --wait
+cp -n backend/.env.example backend/.env
 npm start
 ```
 
-Wait for the database to be ready before starting the app. Open **http://127.0.0.1:4000**. The same server serves the interface and API, so only one application process is needed. Create a local test account with a password of at least 12 characters.
+Open [myChef on localhost](http://127.0.0.1:4000/) and select **Try a sample week** or create an account. The sample expires in 24 hours unless you save it. Express serves both the React app and the API. MySQL 8.4 uses `127.0.0.1:23316`. The example credentials are for local development only. Back up any existing database before starting the automatic migration.
 
-The supplied database credentials are disposable development values. The database and application bind to local loopback by default. The optional Google Places key can be left blank; dinner planning, shopping, and cooking do not require it.
+Stop the app with Control-C. Stop MySQL and keep your data with `docker compose -p mychef-cooking-week -f compose.local.yml down`.
 
-To stop the database while retaining its contents:
+The local helper supports specific requests and runs without an AI service. AI swaps, AI bowl suggestions and in-app Google Places search are optional. See [setup, privacy and cost controls](docs/how-it-works.md) before enabling them.
 
-```sh
-docker compose -f compose.local.yml stop
-```
-
-An existing MySQL database can be configured through `backend/.env`. Back it up before upgrading. Startup creates missing tables, archives the previous bundled recipe rows, upgrades the catalog once, and hashes legacy plaintext passwords before serving requests. Existing user data is retained. Old unmeasured pantry entries need a quantity, and old seven-recipe plans remain listed but need to be replaced with a dinner plan to use the new calculations. Details are in [the migration notes](docs/cooking-week-verification.md#migration).
-
-The optional standalone frontend still works with `npm --prefix frontend ci` followed by `npm --prefix frontend start`. It runs on port 3000 and uses the API on port 4000. Use the same hostname for both, and configure `BACKEND_URL` and `WEB_ORIGINS` if changing those addresses.
-
-## Connect the meal assistant
-
-Add `OPENAI_API_KEY` to the ignored `backend/.env` file and restart the server. Keep the key on the server; never put it in frontend configuration or commit it. The default model is `gpt-4.1-mini-2025-04-14`; `OPENAI_MODEL` can select another Responses model supporting strict Structured Outputs. Live requests use your OpenAI API account and its billing. The rest of myChef works without this optional connection.
-
-After signing in and selecting a saved plan, use the assistant below the dinner cards. For example, ask "Swap Wednesday for something quicker using spinach." Clear requests apply one swap immediately; ambiguous requests can ask a follow-up. Requests with no eligible recipe keep the dinners unchanged. Saved restrictions always apply, and a cooking-day swap also updates its reserved leftovers. Kept and finished meals cannot be changed by the assistant. Shopping checkmarks reset after a swap so the changed quantities can be reviewed.
-
-Only the current conversation, plan details, pantry and dietary settings are sent to OpenAI. Account identifiers, credentials, cooking notes and other plans are excluded. The adapter sends `store: false`. Conversation history clears on plan/account changes. The plan stores bounded receipts containing swap summaries or clarification questions, plus request hashes to prevent duplicate changes after retries; user messages are not stored directly. The app has no recipe generation, nutrition lookup, voice or open-ended assistant actions yet.
-
-The connection uses the [Responses Structured Outputs format](https://developers.openai.com/api/docs/guides/migrate-to-responses#6-update-structured-outputs-definitions) and the documented [GPT-4.1 mini snapshot](https://developers.openai.com/api/docs/models/gpt-4.1-mini). Model output only describes the request. The backend validates it, intersects all restrictions, and chooses and saves an eligible recipe using the existing planner rules.
-
-## Checks
+## Check the build
 
 ```sh
-npm test
-node scripts/migration-check.cjs
-npm run test:integration
+npm run check
+npm run ios:check
 npx playwright install chromium
-npm run test:browser
+npm run verify
 ```
 
-Run the migration check against the disposable Compose database before starting the API. The integration and browser checks require the application to be running. They create their own accounts and remove them afterward. They refuse nonlocal destinations and require the disposable `mychef_local` database. Browser checks cover 1440px desktop and 390px phone layouts and write screenshots to the ignored `test-results/` directory. To use an installed Chrome instead of downloading Chromium, set `MYCHEF_BROWSER_CHANNEL=chrome`.
+The last command runs the complete web and API checks with a temporary MySQL container and simulated AI responses. On a Mac, use `npm run verify -- --iphone` to include the SwiftUI tests. [Reproduction details and screenshots](docs/verification-current.md) cover the test environment and the remaining physical-device checks.
 
-The GitHub workflow runs the same checks with MySQL and Chromium. Assistant API and browser checks start their own local test app with an injected provider and real MySQL transactions. They make no external AI calls and need no API key; they verify application behavior, not model comprehension.
+## Where the project stands
 
-## Boundaries of this version
+I use 32 measured recipes, including 27 dinners, plus a bowl builder and recipe variations. Nutrition is estimated from [USDA FoodData Central](https://fdc.nal.usda.gov/download-datasets/). Grocery estimates use example prices and your own observations. The recipe images are [generated illustrations](docs/recipe-art.md). The photos you add to your journal are separate.
 
-- Dietary filtering uses a reviewed catalog and recognized ingredient exclusions. Package ingredients, brand substitutions, and cross-contact must still be checked by the person cooking.
-- Checkmarks and cooking-step navigation do not change pantry stock. The explicit purchase and finish reviews apply the changes. Ingredients missing from the pantry are recorded as untracked, never negative stock.
-- Finished dinners keep their original recipe and portions. Undo them before changing them; undo served leftovers before undoing their source batch. A new plan is needed for a different number of people once cooking has started.
-- Cooking observations are private, user-entered notes. Leaving a field blank means it is unknown; recipe estimates are never copied into actual results.
-- Volume conversions use US cooking measures. Mass and volume stay separate; cans, slices, and individual items do not convert to weight. Rice, pasta, oats, and lentils are measured dry. Bean weights are canned package net weights before draining.
-- Cooking times are estimates. Recipes have not yet been kitchen-tested across serving sizes. Timers show status when the app is open and resume after reload; they do not send background alarms.
-- Google Places is an optional nearby-store lookup. It does not provide inventory, prices, or nutrition data. Voice, friends, and native apps remain future work.
-- Public hosting still needs HTTPS, production cookie/origin configuration, backups, account recovery, and an appropriate shared request limiter. The current sign-in limiter is for one application process.
+Dietary filters check listed ingredients. Check the actual ingredients, labels and cross-contact risks before cooking, especially for [food allergies](https://www.fda.gov/food/food-labeling-nutrition/food-allergies). Use a thermometer and follow [safe cooking temperatures](https://www.foodsafety.gov/food-safety-charts/safe-minimum-internal-temperatures).
 
-## Architecture
+This is a working development build. My next step is [a week of real cooking on a physical iPhone](docs/field-test.md). There is no public server, App Store listing or subscription.
 
-The browser uses HTML, CSS, and JavaScript. Express serves the interface and API, with MySQL persistence. `backend/auth.js` handles sessions and password hashing; `backend/meal-domain.js` contains planning and quantity rules; `backend/kitchen-domain.js` handles reviewed purchases, inventory changes, and cooking records; `backend/user-routes.js` handles account-owned data with transactions; `backend/migrate.js` manages startup upgrades. The assistant modules separate the OpenAI connection, request validation and selection rules, and authenticated routes. The existing grocery integration remains in `backend/server.js`.
+## Project history
 
-`main.py` is an earlier team backend retained for history and is not part of the active application.
+Ayush Chandra, Sam Tewari, Tanish Mittal and I built the original web prototype for CS 222 at the University of Illinois Urbana-Champaign in Spring 2026. I worked on the frontend and [shopping list logic](https://github.com/Saavan07/myChef/commit/1458c7636f40cf36b028e7dcdf87d7d026950106). This repository preserves our team history alongside my later work on the iPhone app, web interface and shared planning engine. I used AI assistance for development and testing.
 
-## Contributions and provenance
-
-I worked on the frontend prototype and improved shopping-list ingredient matching, quantities, manual items, and how those appeared in the app. Commit `1cf2c63` includes that work across the frontend and earlier Python backend. My teammates contributed to the Node.js/MySQL integration, and we helped each other across the project.
-
-The commit history records many of our changes, alongside the design, debugging, and pair work we did together.
-
-See [project baseline](docs/project-baseline.md) for the original team application and its development history.
-
-See [publication history and original commit mapping](docs/publication-history.md) for the cleaned-copy provenance.
+[Team baseline and continuation](docs/project-baseline.md) · [Publication history](docs/publication-history.md) · [Release checklist](docs/release-checklist.md)
