@@ -289,6 +289,20 @@ await withBrowser(async (client) => {
     await closed();
     assert.equal((await kitchen()).plans.length, 2);
     await text(/You logged 46 min last time. You wanted larger portions./);
+    await nav("Pantry");
+    await click("Add several");
+    await field("Ingredients on hand").fill(
+      "1 1/2 cups rice, 8 tbsp rice\n2 cups spinach",
+    );
+    await sheet("Review amounts");
+    await field("Use spinach first").check();
+    await layout("stock");
+    await sheet("Add to pantry");
+    await closed();
+    assert(
+      (await kitchen()).pantry.some((i) => i.name === "spinach" && i.use_first),
+    );
+    await nav("Planner");
     await click("Kitchen settings");
     await sheet("Sign out");
     await text("What's for dinner?");

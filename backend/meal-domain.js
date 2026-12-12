@@ -34,6 +34,12 @@ const unitAliases = {
   tablespoon: "tbsp",
   teaspoons: "tsp",
   teaspoon: "tsp",
+  gram: "g",
+  kilogram: "kg",
+  ounce: "oz",
+  pound: "lb",
+  liter: "l",
+  milliliter: "ml",
   grams: "g",
   kilograms: "kg",
   ounces: "oz",
@@ -168,16 +174,20 @@ function ingredientKey(item) {
 }
 function addPantry(pantry, value) {
   const item = ingredient(value);
+  if (value.use_first != null && typeof value.use_first !== "boolean")
+    throw new InputError("Choose whether to use this item first.");
+  if (value.use_first) item.use_first = true;
   const existing = pantry.find(
     (entry) =>
       entry.quantity != null && ingredientKey(entry) === ingredientKey(item),
   );
-  if (existing)
+  if (existing) {
+    if (item.use_first) existing.use_first = true;
     existing.quantity = round(
       existing.quantity +
         (item.quantity * units[item.unit][1]) / units[existing.unit][1],
     );
-  else pantry.push({ ...item, id: randomUUID() });
+  } else pantry.push({ ...item, id: randomUUID() });
   return pantry.filter(
     (entry) =>
       entry.quantity != null || normalizeName(entry.name) !== item.name,

@@ -65,6 +65,8 @@ function setPantryAmount(user, itemId, payload) {
       409,
     );
   const quantity = d.number(payload.quantity, "Amount remaining", 0, 100000);
+  if (payload.use_first != null && typeof payload.use_first !== "boolean")
+    throw new d.InputError("Choose whether to use this item first.");
   if (quantity === 0) user.pantry = user.pantry.filter((i) => i.id !== itemId);
   else if (item.quantity == null) {
     const measured = d.ingredient({
@@ -74,9 +76,13 @@ function setPantryAmount(user, itemId, payload) {
     });
     user.pantry = d.addPantry(
       user.pantry.filter((i) => i.id !== itemId),
-      measured,
+      { ...measured, use_first: payload.use_first },
     );
-  } else item.quantity = quantity;
+  } else {
+    item.quantity = quantity;
+    if (payload.use_first === true) item.use_first = true;
+    if (payload.use_first === false) delete item.use_first;
+  }
   return pantryResult(user);
 }
 function receiptTotal(value) {
@@ -271,6 +277,7 @@ function finishDinner(user, plan, entryId, payload, recipes) {
       deducted.push({
         name: stock.name,
         unit: stock.unit,
+        ...(stock.use_first ? { use_first: true } : {}),
         quantity: d.round(take),
       });
     }

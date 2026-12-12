@@ -1121,6 +1121,12 @@ var myChefRules = (() => {
         tablespoon: "tbsp",
         teaspoons: "tsp",
         teaspoon: "tsp",
+        gram: "g",
+        kilogram: "kg",
+        ounce: "oz",
+        pound: "lb",
+        liter: "l",
+        milliliter: "ml",
         grams: "g",
         kilograms: "kg",
         ounces: "oz",
@@ -1220,14 +1226,18 @@ var myChefRules = (() => {
       }
       function addPantry(pantry, value) {
         const item = ingredient(value);
+        if (value.use_first != null && typeof value.use_first !== "boolean")
+          throw new InputError("Choose whether to use this item first.");
+        if (value.use_first) item.use_first = true;
         const existing = pantry.find(
           (entry) => entry.quantity != null && ingredientKey(entry) === ingredientKey(item)
         );
-        if (existing)
+        if (existing) {
+          if (item.use_first) existing.use_first = true;
           existing.quantity = round(
             existing.quantity + item.quantity * units[item.unit][1] / units[existing.unit][1]
           );
-        else pantry.push({ ...item, id: randomUUID() });
+        } else pantry.push({ ...item, id: randomUUID() });
         return pantry.filter(
           (entry) => entry.quantity != null || normalizeName(entry.name) !== item.name
         );
@@ -1639,6 +1649,8 @@ var myChefRules = (() => {
             409
           );
         const quantity = d.number(payload.quantity, "Amount remaining", 0, 1e5);
+        if (payload.use_first != null && typeof payload.use_first !== "boolean")
+          throw new d.InputError("Choose whether to use this item first.");
         if (quantity === 0) user.pantry = user.pantry.filter((i) => i.id !== itemId);
         else if (item.quantity == null) {
           const measured = d.ingredient({
@@ -1648,9 +1660,13 @@ var myChefRules = (() => {
           });
           user.pantry = d.addPantry(
             user.pantry.filter((i) => i.id !== itemId),
-            measured
+            { ...measured, use_first: payload.use_first }
           );
-        } else item.quantity = quantity;
+        } else {
+          item.quantity = quantity;
+          if (payload.use_first === true) item.use_first = true;
+          if (payload.use_first === false) delete item.use_first;
+        }
         return pantryResult(user);
       }
       function receiptTotal(value) {
@@ -1821,6 +1837,7 @@ var myChefRules = (() => {
             deducted.push({
               name: stock.name,
               unit: stock.unit,
+              ...stock.use_first ? { use_first: true } : {},
               quantity: d.round(take)
             });
           }
@@ -2158,6 +2175,7 @@ var myChefRules = (() => {
       function evaluate(recipe, user, servings = 1, pantry = user.pantry, store = null) {
         const needed = [], covered = [];
         const stock = structuredClone(pantry || []);
+        const priority = /* @__PURE__ */ new Set();
         let fraction = 0;
         for (const i of recipe.ingredients) {
           const required = i.quantity * servings / recipe.base_servings;
@@ -2165,6 +2183,7 @@ var myChefRules = (() => {
           for (const p of stock) {
             if (!p.quantity || d.ingredientKey(p) !== d.ingredientKey(i)) continue;
             const take = Math.min(remaining, convert(p, i.unit));
+            if (p.use_first && take > 0) priority.add(i.name);
             p.quantity = Math.max(
               0,
               d.round(p.quantity - convert({ ...i, quantity: take }, p.unit))
@@ -2187,6 +2206,7 @@ var myChefRules = (() => {
         return {
           stock,
           pantry_percent: Math.round(100 * fraction / recipe.ingredients.length),
+          priority: [...priority],
           covered,
           missing: needed.map((i) => i.name),
           cost_cents: total.unpriced ? null : total.cents,
@@ -2244,9 +2264,13 @@ var myChefRules = (() => {
           const over = memory?.minutes ? Math.max(0, memory.minutes - recipe.prep_time_minutes) : 0;
           const late = memory?.minutes > max_minutes;
           const timePenalty = Math.min(30, over * (memory?.samples === 1 ? 0.5 : 1)) * (goal === "quick" ? 2 : late ? 1 : 0);
-          const rank = (memory?.portions === "about_right" ? 6 : 0) - timePenalty + (favorite ? 23 : 0) + (flavor ? 29 : 0) + facts.pantry_percent * (goal === "pantry" ? 1.6 : 0.54) + (goal === "protein" ? Math.min(50, protein) : 0) - repeats * 200 - (familiar ? 18 : 0) - (goal === "quick" ? recipe.prep_time_minutes * 3 : 0) - (goal === "budget" ? money / 10 : 0) - (budget != null ? Math.max(0, money - budget / slots) / 3 : 0);
+          const rank = (memory?.portions === "about_right" ? 6 : 0) - timePenalty + Math.min(facts.priority.length, 3) * 46 + (favorite ? 23 : 0) + (flavor ? 29 : 0) + facts.pantry_percent * (goal === "pantry" ? 1.6 : 0.54) + (goal === "protein" ? Math.min(50, protein) : 0) - repeats * 200 - (familiar ? 18 : 0) - (goal === "quick" ? recipe.prep_time_minutes * 3 : 0) - (goal === "budget" ? money / 10 : 0) - (budget != null ? Math.max(0, money - budget / slots) / 3 : 0);
           const reasons = [];
-          if (facts.covered.length)
+          if (facts.priority.length)
+            reasons.push(
+              "Uses " + facts.priority.slice(0, 2).join(" and ") + " first"
+            );
+          else if (facts.covered.length)
             reasons.push("Uses your " + facts.covered.slice(0, 2).join(" and "));
           if (favorite) reasons.push("Saved favorite");
           if (flavor) reasons.push(recipe.cuisine + " pick");
@@ -5785,6 +5809,104 @@ var myChefRules = (() => {
     }
   });
 
+  // backend/pantry.js
+  var require_pantry = __commonJS({
+    "backend/pantry.js"(exports, module) {
+      "use strict";
+      var { createHash } = require_crypto();
+      var d = require_meal_domain();
+      var k = require_kitchen_domain();
+      var foods = require_foods();
+      function parse(line, index) {
+        const raw = line.toLowerCase().trim().replace(/\s+/g, " ");
+        const fail = () => {
+          throw new d.InputError(
+            "Check item " + (index + 1) + ". Use a measured ingredient like '2 cups rice' or '4 eggs'. Add other items individually."
+          );
+        };
+        const match = raw.match(
+          /^(?:(\d{1,5}) )?(\d{1,5}\/\d{1,3}|\d{1,5}(?:\.\d{1,3})?|\.\d{1,3})\s+(.+)$/
+        );
+        if (!match || match[1] && !match[2].includes("/")) fail();
+        const [n, den = 1] = match[2].split("/").map(Number);
+        if (!den || match[1] && n >= den) fail();
+        const value = Number(match[1] || 0) + n / den;
+        if (!Number.isFinite(value) || value < 1e-3 || value > 1e5) fail();
+        const parts = match[3].split(" ");
+        const measure2 = d.normalizeUnit(parts[0]);
+        const measured = Object.hasOwn(d.units, measure2);
+        const name = d.normalizeName(
+          measured ? parts.slice(1).join(" ").replace(/^of /, "") : match[3]
+        );
+        if (!Object.hasOwn(foods, name)) fail();
+        const expected = foods[name].unit;
+        const unit2 = measured ? measure2 : "count";
+        if (d.units[expected][0] !== d.units[unit2][0]) {
+          throw new d.InputError(
+            "Item " + (index + 1) + " needs " + (expected === "count" ? "a count" : "a unit like " + expected) + " for " + name + ". Use the unit in the recipe so it counts toward your list."
+          );
+        }
+        return d.ingredient({ name, unit: unit2, quantity: d.round(value) });
+      }
+      function mark(pantry, key, value) {
+        const row = pantry.find(
+          (i) => d.ingredientKey(i) === key && i.quantity != null
+        );
+        if (!row || typeof value !== "boolean")
+          throw new d.InputError("Choose an ingredient to use first.");
+        if (value) row.use_first = true;
+        else delete row.use_first;
+      }
+      function update(user, action, payload) {
+        k.checkPantry(user, payload.pantry_revision);
+        if (typeof payload.text !== "string" || payload.text.length > 2200)
+          throw new d.InputError("Enter a short list, one measured food per line.");
+        const items = payload.text.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
+        if (!items.length || items.length > 40)
+          throw new d.InputError("Add 1 to 40 foods at once.");
+        let pantry = structuredClone(user.pantry);
+        const totals = /* @__PURE__ */ new Map();
+        items.map(parse).forEach((i) => {
+          const key = d.ingredientKey(i), prior = totals.get(key);
+          if (prior)
+            prior.quantity = d.round(
+              prior.quantity + i.quantity * d.units[i.unit][1] / d.units[prior.unit][1]
+            );
+          else totals.set(key, i);
+        });
+        const rows = [...totals].map(([key, item]) => {
+          pantry = d.addPantry(pantry, item);
+          const result = pantry.find((i) => d.ingredientKey(i) === key);
+          return {
+            key,
+            ...item,
+            after: result.quantity,
+            after_unit: result.unit,
+            use_first: !!result.use_first
+          };
+        });
+        if (pantry.length > 200 || pantry.some((i) => i.quantity > 1e5))
+          throw new d.InputError(
+            "This list would exceed the pantry limit. Check the quantities or remove old entries."
+          );
+        const preview_id = createHash("sha256").update(JSON.stringify([payload.pantry_revision, rows])).digest("hex");
+        if (action === "preview") return { rows, preview_id };
+        if (action !== "stock" || payload.preview_id !== preview_id)
+          throw new d.InputError(
+            "Review the amounts again before adding these items.",
+            409
+          );
+        const first = payload.use_first;
+        if (!Array.isArray(first) || first.length > rows.length || first.some((key) => !totals.has(key)))
+          throw new d.InputError("Choose from the items in this list.");
+        for (const row of rows) mark(pantry, row.key, first.includes(row.key));
+        user.pantry = pantry;
+        return k.pantryResult(user);
+      }
+      module.exports = { update };
+    }
+  });
+
   // ios/Rules/restore.js
   var require_restore = __commonJS({
     "ios/Rules/restore.js"(exports, module) {
@@ -5850,7 +5972,8 @@ var myChefRules = (() => {
         ];
         user.pantry = list(source.pantry, 200).map((i) => ({
           id: unique(i.id),
-          ...amount2(i)
+          ...amount2(i),
+          ...i.use_first === true ? { use_first: true } : {}
         }));
         user.shopping_list_items = list(source.shopping_list_items, 100).map((i) => ({
           id: unique(i.id),
@@ -5883,7 +6006,10 @@ var myChefRules = (() => {
               const a = amount2(i);
               return { ...a, key: d.ingredientKey(a) };
             }),
-            deducted: list(event.deducted, 200).map(amount2),
+            deducted: list(event.deducted, 200).map((i) => ({
+              ...amount2(i),
+              ...i.use_first === true ? { use_first: true } : {}
+            })),
             untracked: list(event.untracked, 100).map(amount2),
             ...!entry ? { date: day(event.date), plan_id: null } : {}
           };
@@ -6059,6 +6185,8 @@ var myChefRules = (() => {
           return { favorites: user.favorites };
         }
         if (name === "pantry") {
+          if (method === "POST" && ["preview", "stock"].includes(id))
+            return require_pantry().update(user, id, body);
           if (id) return k.setPantryAmount(user, id, body);
           if (body.pantry_revision !== void 0)
             k.checkPantry(user, body.pantry_revision);

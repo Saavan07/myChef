@@ -189,13 +189,27 @@ function installUserRoutes(app, { assistant } = {}) {
   app.get("/users/:userId/pantry", async (req, res) =>
     res.json(k.pantryResult(await readUser(req.account.id))),
   );
+  app.post("/users/:userId/pantry/preview", async (req, res) => {
+    const user = await readUser(req.account.id);
+    res.json(require("./pantry").update(user, "preview", req.body || {}));
+  });
+  app.post("/users/:userId/pantry/stock", async (req, res) => {
+    res.json(
+      await mutate(req.account.id, ["pantry"], (user) =>
+        require("./pantry").update(user, "stock", req.body || {}),
+      ),
+    );
+  });
   app.post("/users/:userId/pantry", async (req, res) => {
     const item = d.ingredient(req.body);
     res.json(
       await mutate(req.account.id, ["pantry"], (user) => {
         if (req.body?.pantry_revision !== undefined)
           k.checkPantry(user, req.body.pantry_revision);
-        user.pantry = d.addPantry(user.pantry, item);
+        user.pantry = d.addPantry(user.pantry, {
+          ...item,
+          use_first: req.body.use_first,
+        });
         if (
           user.pantry.length > 200 ||
           user.pantry.some((p) => p.quantity > 100000)

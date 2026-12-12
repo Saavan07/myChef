@@ -124,6 +124,7 @@ struct AppShell: View {
       case .savings: CompanionScreen(k: k, savings: true)
       case .cook(let entry): CookScreen(entry: entry)
       case .pantry: PantryScreen(k: k)
+      case .stockList: StockListScreen(k: k)
       case .stock(let id): StockForm(k: k, stock: k.pantry.first { $0.id == id }, extra: false)
       case .extra: StockForm(k: k, stock: nil, extra: true)
       case .prices: PricesScreen(k: k)

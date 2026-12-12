@@ -78,6 +78,38 @@ try {
   const guestState = await temp(G + "/kitchen");
   assert(guestState.guest && guestState.plan.entries.length === 5);
   assert.equal(guestState.assistant, false);
+  const group = {
+    text: "2 cups rice, 2 cups spinach, 4 eggs, 8 tbsp rice",
+    pantry_revision: guestState.pantry_revision,
+  };
+  await b(G + "/pantry/preview", "POST", group, 403);
+  await temp(
+    G + "/pantry/preview",
+    "POST",
+    { ...group, text: "4 eggs, 1 kg spinach" },
+    400,
+  );
+  const previewStock = await temp(G + "/pantry/preview", "POST", group);
+  assert.equal(previewStock.rows[0].after, 3.5);
+  const addStock = {
+    ...group,
+    preview_id: previewStock.preview_id,
+    use_first: ["spinach|volume"],
+  };
+  await temp(
+    G + "/pantry/stock",
+    "POST",
+    { ...addStock, text: "2 cups rice" },
+    409,
+  );
+  await temp(G + "/pantry/stock", "POST", addStock);
+  await temp(G + "/pantry/stock", "POST", addStock, 409);
+  const afterStock = await temp(G + "/kitchen");
+  assert(afterStock.pantry.find((i) => i.name === "spinach").use_first);
+  assert.deepEqual(afterStock.recipes.find((r) => r.id === "d1").priority, [
+    "spinach",
+  ]);
+  assert.equal(afterStock.pantry.find((i) => i.name === "rice").quantity, 3.5);
   await temp(G + "/circle", "GET", undefined, 403);
   await temp(G + "/studio/compose", "POST", {}, 403);
   await temp(G + "/claim", "POST", identity(0), 409);

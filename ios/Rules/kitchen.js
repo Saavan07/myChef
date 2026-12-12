@@ -69,6 +69,8 @@ function execute(user, method, path, body) {
     return { favorites: user.favorites };
   }
   if (name === "pantry") {
+    if (method === "POST" && ["preview", "stock"].includes(id))
+      return require("../../backend/pantry").update(user, id, body);
     if (id) return k.setPantryAmount(user, id, body);
     if (body.pantry_revision !== undefined)
       k.checkPantry(user, body.pantry_revision);

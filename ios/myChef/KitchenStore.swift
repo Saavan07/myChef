@@ -32,7 +32,7 @@ enum Destination: Hashable, Identifiable {
   case studio([String: String]?)
   case companion, savings
   case cook(Entry)
-  case pantry
+  case pantry, stockList
   case stock(String?)
   case extra, prices, stores
   case journal

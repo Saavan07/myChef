@@ -39,6 +39,7 @@ import { Planner, PlanForm, Schedule, Swap, Manage, Helper } from "./planner";
 import {
   Shopping,
   Pantry,
+  StockList,
   ItemForm,
   PriceBook,
   Stores,
@@ -730,6 +731,8 @@ function Dialog({ modal: m }: { modal: Modal }) {
       return <Studio initial={m.components} />;
     case "swap":
       return <Swap entry={m.entry} />;
+    case "stockList":
+      return <StockList />;
     case "pantry":
       return <ItemForm item={m.item} />;
     case "extra":

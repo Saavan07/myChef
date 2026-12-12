@@ -17,6 +17,7 @@ struct Ingredient: Codable, Hashable {
 struct Stock: Decodable, Identifiable {
   let id, name, unit: String
   let quantity: Double?
+  let useFirst: Bool?
 }
 struct Step: Codable, Hashable {
   let instruction: String
@@ -38,6 +39,7 @@ struct Recipe: Codable, Identifiable, Hashable {
   let baseServings, prepTimeMinutes: Int
   let matchesDiet, eligible, fitsPlan: Bool?
   let pantryPercent, costCents, missingCents: Int?
+  let priority: [String]?
   struct Experience: Codable, Hashable {
     let note: String
     let minutes: Int?

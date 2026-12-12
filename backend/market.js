@@ -157,6 +157,7 @@ function evaluate(
   const needed = [],
     covered = [];
   const stock = structuredClone(pantry || []);
+  const priority = new Set();
   let fraction = 0;
   for (const i of recipe.ingredients) {
     const required = (i.quantity * servings) / recipe.base_servings;
@@ -164,6 +165,7 @@ function evaluate(
     for (const p of stock) {
       if (!p.quantity || d.ingredientKey(p) !== d.ingredientKey(i)) continue;
       const take = Math.min(remaining, convert(p, i.unit));
+      if (p.use_first && take > 0) priority.add(i.name);
       p.quantity = Math.max(
         0,
         d.round(p.quantity - convert({ ...i, quantity: take }, p.unit)),
@@ -186,6 +188,7 @@ function evaluate(
   return {
     stock,
     pantry_percent: Math.round((100 * fraction) / recipe.ingredients.length),
+    priority: [...priority],
     covered,
     missing: needed.map((i) => i.name),
     cost_cents: total.unpriced ? null : total.cents,
@@ -275,6 +278,7 @@ function ranked(recipes, user, options = {}) {
       const rank =
         (memory?.portions === "about_right" ? 6 : 0) -
         timePenalty +
+        Math.min(facts.priority.length, 3) * 46 +
         (favorite ? 23 : 0) +
         (flavor ? 29 : 0) +
         facts.pantry_percent * (goal === "pantry" ? 1.6 : 0.54) +
@@ -285,7 +289,11 @@ function ranked(recipes, user, options = {}) {
         (goal === "budget" ? money / 10 : 0) -
         (budget != null ? Math.max(0, money - budget / slots) / 3 : 0);
       const reasons = [];
-      if (facts.covered.length)
+      if (facts.priority.length)
+        reasons.push(
+          "Uses " + facts.priority.slice(0, 2).join(" and ") + " first",
+        );
+      else if (facts.covered.length)
         reasons.push("Uses your " + facts.covered.slice(0, 2).join(" and "));
       if (favorite) reasons.push("Saved favorite");
       if (flavor) reasons.push(recipe.cuisine + " pick");

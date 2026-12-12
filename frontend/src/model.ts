@@ -7,6 +7,7 @@ export type Ingredient = {
 export type PantryItem = Omit<Ingredient, "quantity"> & {
   id: string;
   quantity: number | null;
+  use_first?: boolean;
 };
 export type Step = {
   instruction: string;
@@ -44,6 +45,7 @@ export type Recipe = {
     fiber: number | null;
   } | null;
   covered: string[];
+  priority?: string[];
   missing: string[];
   custom?: boolean;
   shared_only?: boolean;
@@ -347,6 +349,7 @@ export type Modal =
   | { kind: "shareCode"; code: string; title: string }
   | { kind: "shared"; share: Shared }
   | { kind: "record"; event: Journal }
+  | { kind: "stockList" }
   | { kind: "pantry"; item?: PantryItem }
   | { kind: "extra" };
 export const goals: Record<string, string> = {

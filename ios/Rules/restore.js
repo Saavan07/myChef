@@ -65,6 +65,7 @@ function restore(source, fresh) {
   user.pantry = list(source.pantry, 200).map((i) => ({
     id: unique(i.id),
     ...amount(i),
+    ...(i.use_first === true ? { use_first: true } : {}),
   }));
   user.shopping_list_items = list(source.shopping_list_items, 100).map((i) => ({
     id: unique(i.id),
@@ -98,7 +99,10 @@ function restore(source, fresh) {
         const a = amount(i);
         return { ...a, key: d.ingredientKey(a) };
       }),
-      deducted: list(event.deducted, 200).map(amount),
+      deducted: list(event.deducted, 200).map((i) => ({
+        ...amount(i),
+        ...(i.use_first === true ? { use_first: true } : {}),
+      })),
       untracked: list(event.untracked, 100).map(amount),
       ...(!entry ? { date: day(event.date), plan_id: null } : {}),
     };

@@ -27,6 +27,7 @@ import {
   title,
   money,
   type ListItem,
+  type Ingredient,
   type PantryItem,
   type Observation,
   type Receipt,
@@ -128,6 +129,7 @@ export function ItemForm({
   item?: PantryItem;
 }) {
   const { kitchen: k, path, save, close } = useSigned();
+  const [first, prioritize] = useState(item?.use_first ?? false);
   const [name, change] = useState(item?.name || ""),
     [unit, select] = useState(item?.unit || "count"),
     [value, quantity] = useState(item?.quantity?.toString() || "1");
@@ -136,6 +138,7 @@ export function ItemForm({
       name,
       quantity: +value,
       unit,
+      ...(!extra && { use_first: first }),
       pantry_revision: k.pantry_revision,
     };
     save(
@@ -192,6 +195,16 @@ export function ItemForm({
             ? "Extras are independent of your pantry and appear on every shopping list until you buy or remove them."
             : "Use a recipe's unit when possible. Weight and volume stay separate."}
         </small>
+        {!extra && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={first}
+              onChange={(e) => prioritize(e.target.checked)}
+            />
+            Use first when planning
+          </label>
+        )}
         <Submit>{item ? "Save amount" : "Add item"}</Submit>
         {item && (
           <button
@@ -216,15 +229,142 @@ export function ItemForm({
     </Sheet>
   );
 }
+type StockPreview = {
+  preview_id: string;
+  rows: (Ingredient & {
+    key: string;
+    after: number;
+    after_unit: string;
+    use_first: boolean;
+  })[];
+};
+export function StockList() {
+  const { kitchen: k, run, path, save, close, busy } = useSigned();
+  const [text, write] = useState("");
+  const [result, show] = useState<StockPreview>();
+  const [first, prioritize] = useState<string[]>([]);
+  const [revision] = useState(k.pantry_revision);
+  function next() {
+    const data = { text, pantry_revision: revision };
+    if (result) {
+      save(
+        path + "/pantry/stock",
+        "POST",
+        { ...data, preview_id: result.preview_id, use_first: first },
+        "Pantry updated. Your shopping list is up to date.",
+        close,
+      );
+    } else {
+      void run(
+        () => api<StockPreview>(path + "/pantry/preview", "POST", data),
+        (r) => {
+          show(r);
+          prioritize(r.rows.filter((i) => i.use_first).map((i) => i.key));
+        },
+      );
+    }
+  }
+  return (
+    <Sheet title="Stock your pantry">
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          next();
+        }}
+      >
+        {!result ? (
+          <>
+            <p>
+              Paste up to 40 measured ingredients, one per line or separated by
+              commas. Use dry amounts for grains and net weights for canned
+              beans.
+            </p>
+            <label>
+              Ingredients on hand
+              <textarea
+                rows={6}
+                value={text}
+                maxLength={2200}
+                placeholder={
+                  "1 1/2 cups rice\n2 cups spinach\n4 eggs\n15 oz black beans"
+                }
+                onChange={(e) => write(e.target.value)}
+                required
+                disabled={busy}
+              />
+            </label>
+            <small>
+              Use Add ingredient for foods outside the recipe collection. Review
+              each amount before saving.
+            </small>
+            <Submit disabled={!text.trim()}>Review amounts</Submit>
+          </>
+        ) : (
+          <>
+            <p>
+              These amounts will be added to your current stock. Check any foods
+              you want to use first when planning.
+            </p>
+            {result.rows.map((i) => (
+              <label key={i.key} className="check">
+                <input
+                  type="checkbox"
+                  aria-label={"Use " + i.name + " first"}
+                  checked={first.includes(i.key)}
+                  onChange={(e) =>
+                    prioritize(
+                      e.target.checked
+                        ? [...first, i.key]
+                        : first.filter((v) => v !== i.key),
+                    )
+                  }
+                />
+                <span>
+                  {title(i.name)}
+                  <small>
+                    Add {measure(i)} /{" "}
+                    {measure({ ...i, quantity: i.after, unit: i.after_unit })}{" "}
+                    on hand after saving
+                  </small>
+                </span>
+              </label>
+            ))}
+            <small>
+              Priority affects new suggestions. Saved meals and dietary settings
+              stay in place.
+            </small>
+            <Submit>Add to pantry</Submit>
+            <button
+              type="button"
+              className="link"
+              onClick={() => show(undefined)}
+            >
+              Edit list
+            </button>
+          </>
+        )}
+      </form>
+    </Sheet>
+  );
+}
 export function Pantry() {
   const { kitchen: k, open, go } = useSigned();
   const [query, search] = useState("");
   const items = k.pantry
     .filter((i) => i.name.toLowerCase().includes(query.toLowerCase()))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort(
+      (a, b) =>
+        Number(!!b.use_first) - Number(!!a.use_first) ||
+        a.name.localeCompare(b.name),
+    );
   const suggestions = k.recipes
     .filter((r) => !r.shared_only && r.eligible && r.pantry_percent > 0)
-    .sort((a, b) => b.pantry_percent - a.pantry_percent)
+    .sort(
+      (a, b) =>
+        (b.priority?.length || 0) - (a.priority?.length || 0) ||
+        b.pantry_percent - a.pantry_percent,
+    )
     .slice(0, 4);
   return (
     <div className="page-stack">
@@ -245,6 +385,13 @@ export function Pantry() {
             onClick={() => open({ kind: "settings" })}
           >
             Dietary settings
+          </button>
+          <button
+            className="secondary"
+            onClick={() => open({ kind: "stockList" })}
+          >
+            <NotebookTabs />
+            Add several
           </button>
           <button className="primary" onClick={() => open({ kind: "pantry" })}>
             <Plus />
@@ -268,7 +415,8 @@ export function Pantry() {
                   i.quantity == null
                     ? "Add a measured amount"
                     : measure({ ...i, quantity: i.quantity }) +
-                      (i.unit === "count" ? " each" : "")
+                      (i.unit === "count" ? " each" : "") +
+                      (i.use_first ? " / Use first" : "")
                 }
                 onClick={() => open({ kind: "pantry", item: i })}
               />
@@ -305,7 +453,11 @@ export function Pantry() {
                 <Row
                   key={r.id}
                   label={r.name}
-                  detail={r.pantry_percent + "% by ingredient coverage"}
+                  detail={
+                    r.priority?.length
+                      ? "Uses " + r.priority.join(", ")
+                      : r.pantry_percent + "% by ingredient coverage"
+                  }
                   icon={<img className="thumb" src={food(r.image)} alt="" />}
                   onClick={() => open({ kind: "recipe", recipe: r })}
                 />

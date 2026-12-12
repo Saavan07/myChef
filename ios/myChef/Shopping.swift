@@ -440,10 +440,18 @@ struct PantryScreen: View {
       } label: {
         Label("Add ingredient", systemImage: "plus")
       }.buttonStyle(.chef())
+      Button {
+        store.show(.stockList)
+      } label: {
+        Label("Add several", systemImage: "list.bullet")
+      }.buttonStyle(.chef(.soft))
       TextField("Search pantry", text: $query).fieldBox()
       let items = k.pantry.filter {
         query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)
-      }.sorted { $0.name < $1.name }
+      }.sorted { a, b in
+        if (a.useFirst == true) != (b.useFirst == true) { return a.useFirst == true }
+        return a.name < b.name
+      }
       if items.isEmpty {
         ContentUnavailableView {
           Label("No matching ingredients", systemImage: "carrot")
@@ -455,7 +463,8 @@ struct PantryScreen: View {
           ForEach(items) { item in
             NavigationRow(
               icon: "carrot", title: item.name.label,
-              detail: item.quantity.map { KitchenFormat.measure($0, item.unit) } ?? "Add an amount"
+              detail: (item.quantity.map { KitchenFormat.measure($0, item.unit) } ?? "Add an amount")
+                + (item.useFirst == true ? " / Use first" : "")
             ) { store.show(.stock(item.id)) }
             if item.id != items.last?.id { Divider() }
           }
@@ -463,10 +472,18 @@ struct PantryScreen: View {
         Text("Cook with what you have").chefTitle()
         ForEach(
           store.myRecipes.filter { $0.dinner && ($0.pantryPercent ?? 0) > 0 }.sorted {
-            ($0.pantryPercent ?? 0) > ($1.pantryPercent ?? 0)
+            let a = $0.priority?.count ?? 0
+            let b = $1.priority?.count ?? 0
+            return a != b ? a > b : ($0.pantryPercent ?? 0) > ($1.pantryPercent ?? 0)
           }.prefix(3)
         ) { r in
-          DishRow(dish: r, detail: "\(r.pantryPercent ?? 0)% ingredient coverage").panel(12)
+          let names = r.priority ?? []
+          DishRow(
+            dish: r,
+            detail: names.isEmpty
+              ? "\(r.pantryPercent ?? 0)% ingredient coverage"
+              : "Uses " + names.joined(separator: ", ")
+          ).panel(12)
         }
       }
       Button("Build a bowl") { store.show(.studio(nil)) }.buttonStyle(.chef(.soft))
@@ -521,10 +538,12 @@ struct StockForm: View {
   @State private var quantity: String
   @State private var unit: String
   @State private var confirming = false
+  @State private var first: Bool
   init(k: Kitchen, stock: Stock?, extra: Bool) {
     self.k = k
     self.stock = stock
     self.extra = extra
+    _first = State(initialValue: stock?.useFirst == true)
     _name = State(initialValue: stock?.name ?? "")
     _quantity = State(initialValue: stock?.quantity.map(KitchenFormat.number) ?? "1")
     _unit = State(initialValue: stock?.unit ?? "count")
@@ -546,6 +565,7 @@ struct StockForm: View {
             ? "Extras appear on every list until you buy or remove them."
             : "Use the recipe unit when possible. Weight and volume stay separate.")
       }
+      if !extra { Toggle("Use first when planning", isOn: $first) }
       Button(stock == nil ? "Add item" : "Save amount") { save() }.buttonStyle(.chef()).disabled(
         store.busy || name.trimmed.isEmpty)
       if let stock {
@@ -565,7 +585,11 @@ struct StockForm: View {
     }
     let path = extra ? "/shopping-list/manual" : stock.map { "/pantry/" + $0.id } ?? "/pantry"
     store.change(
-      path, ["name": name, "quantity": n, "unit": unit, "pantry_revision": k.pantryRevision],
+      path,
+      [
+        "name": name, "quantity": n, "unit": unit, "pantry_revision": k.pantryRevision,
+        "use_first": first,
+      ],
       method: stock == nil ? "POST" : "PATCH",
       notice: extra ? "Added to your list." : "Pantry updated."
     ) { store.back() }

@@ -36,6 +36,29 @@ import XCTest
     try await store.refresh(p.id)
     return p
   }
+  func testReviewSeveralPantryFoods() async throws {
+    let revision = try XCTUnwrap(store.kitchen?.pantryRevision)
+    var fields: [String: Any] = [
+      "text": "2 cups of spinach, 3 cloves garlic\n1 1/2 cups rice, 8 tbsp rice",
+      "pantry_revision": revision,
+    ]
+    let preview: StockPreview = try await store.request(
+      "/pantry/preview", method: "POST", fields: fields)
+    XCTAssertEqual(preview.rows.count, 3)
+    XCTAssertEqual(preview.rows.last?.after, 2)
+    XCTAssertTrue(store.kitchen?.pantry.isEmpty == true)
+    fields["use_first"] = [preview.rows[0].key]
+    fields["preview_id"] = preview.previewId
+    try await store.write("/pantry/stock", fields: fields)
+    try await store.refresh()
+    XCTAssertEqual(store.kitchen?.pantry.count, 3)
+    XCTAssertTrue(store.kitchen?.pantry.first?.useFirst == true)
+    XCTAssertEqual(store.kitchen?.recipe("d1")?.priority, ["spinach"])
+    do {
+      try await store.write("/pantry/stock", fields: fields)
+      XCTFail("Duplicate stock")
+    } catch { XCTAssertEqual((error as? KitchenError)?.status, 409) }
+  }
   func testDinnerCardExchange() async throws {
     let r = try XCTUnwrap(store.kitchen?.recipe("d1"))
     let photo = try DinnerImage.render(
