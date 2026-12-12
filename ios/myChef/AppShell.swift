@@ -4,6 +4,7 @@ struct AppShell: View {
   @Environment(KitchenStore.self) private var store
   @Environment(\.scenePhase) private var scene
   @State private var showGuide = false
+  @State private var recovering = false
   var body: some View {
     @Bindable var state = store
     ZStack {
@@ -57,6 +58,23 @@ struct AppShell: View {
           } else {
             Button("Try again") { Task { await store.start() } }.buttonStyle(
               .chef(.pine, compact: true))
+            if !store.connected {
+              Button("Restore from backup") { recovering = true }
+                .sheet(isPresented: $recovering) {
+                  NavigationStack {
+                    BackupScreen(recovery: true).toolbar {
+                      ToolbarItem(placement: .topBarTrailing) {
+                        Button("Close") { recovering = false }.disabled(store.busy)
+                      }
+                    }
+                  }.interactiveDismissDisabled(store.busy)
+                    .alert("Check your kitchen", isPresented: alert(false)) {
+                      Button("OK", role: .cancel) { store.failure = nil }
+                    } message: {
+                      Text(store.failure ?? "")
+                    }
+                }
+            }
           }
         }
       }
@@ -95,6 +113,7 @@ struct AppShell: View {
       case .diet: DietScreen(k: k)
       case .privacy: PrivacyScreen()
       case .security: SecurityScreen(k: k)
+      case .backup: BackupScreen()
       case .recipe(let r): RecipeScreen(r: k.recipe(r.id) ?? r)
       case .newPlan(let r, let meal): PlanForm(k: k, recipe: r, again: meal)
       case .schedule(let r, let meal): ScheduleScreen(k: k, dish: r, again: meal)

@@ -23,7 +23,7 @@ enum ShareTarget: Hashable {
   case plan, shopping
 }
 enum Destination: Hashable, Identifiable {
-  case account, login, register, recover, diet, privacy, security
+  case account, login, register, recover, diet, privacy, security, backup
   case recipe(Recipe)
   case newPlan(Recipe?, Meal?)
   case schedule(Recipe, Meal?)
@@ -258,6 +258,19 @@ final class KitchenStore {
     _ = try await server.perform("/logout", method: "POST")
     try await useDevice()
     notify("Back in your private device kitchen.")
+  }
+  func restoreKitchen(_ preview: BackupPreview) async throws {
+    guard !connected else { throw KitchenError("Return to the device kitchen before restoring.") }
+    try await device.restore(preview)
+    generation += 1
+    selected = nil
+    CookingAlert.reset()
+    if catalog == nil { catalog = try await request("/catalog") }
+    if options == nil { options = try await request("/dietary-options") }
+    try await refresh()
+    go(.today)
+    notify(
+      "Restored your device kitchen. Review dietary settings and pantry amounts before cooking.")
   }
   func removeKitchen(password: String) async throws {
     if connected {

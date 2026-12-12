@@ -51,7 +51,8 @@ struct AccountScreen: View {
         NavigationRow(
           icon: "lock", title: store.connected ? "Account & data" : "Manage this kitchen",
           detail: store.connected
-            ? "Password, recovery, export and deletion" : "Export or erase local data"
+            ? "Password, recovery, export and deletion"
+            : "Back up, restore, export or erase local data"
         ) { store.show(.security) }
         Divider()
         NavigationRow(icon: "hand.raised", title: "About & privacy") { store.show(.privacy) }
@@ -255,6 +256,14 @@ struct SecurityScreen: View {
           )
         }
       }
+      if !store.connected {
+        Section {
+          NavigationRow(
+            icon: "lock.doc", title: "Backup and restore",
+            detail: "Encrypted file with optional meal photos"
+          ) { store.show(.backup) }
+        }
+      }
       Section {
         Button("Export kitchen data") {
           store.run {
@@ -270,7 +279,7 @@ struct SecurityScreen: View {
         }
       } footer: {
         Text(
-          "The JSON file includes private data such as notes and dietary settings. Photos are separate. Save the file somewhere private."
+          "This readable JSON file has notes and dietary settings. It leaves out photos and cannot be restored. Keep it private."
         )
       }
       Section {
@@ -313,7 +322,7 @@ struct PrivacyScreen: View {
       Text("About myChef").pageTitle()
       section(
         "Your private kitchen",
-        "Device plans, preferences, photos and journal stay in protected app storage on this iPhone. They are excluded from cloud backup and disappear when you erase the kitchen or remove the app. You can export your kitchen data in Settings. There are no ads or tracking SDKs."
+        "Device plans, preferences, photos and journal stay in protected app storage on this iPhone. They are excluded from cloud backup and disappear when you erase the kitchen or remove the app. Use Backup and restore in Settings for an encrypted copy. Files saved outside myChef stay there until you delete them. There are no ads or tracking SDKs."
       )
       section(
         "What leaves your phone",

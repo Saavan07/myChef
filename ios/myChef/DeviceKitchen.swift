@@ -57,9 +57,9 @@ struct Sandbox {
 // JavaScriptCore runs only the bundled, versioned kitchen rules. No web view,
 // remote scripts or network bridge. Commands cross the boundary as JSON data.
 actor DeviceKitchen {
-  private let storage: Sandbox
+  let storage: Sandbox
   private var context: JSContext?
-  private let filename = "kitchen.json"
+  let filename = "kitchen.json"
   private struct Envelope: Decodable {
     let state, data, error: String?
     let status: Int?
@@ -90,8 +90,43 @@ actor DeviceKitchen {
 
   func perform(_ path: String, method: String = "GET", body: Data = Data("{}".utf8)) throws -> Data
   {
-    let engine = try engine()
     let current = try storage.data(filename)
+    let reply = try evaluate(current, path: path, method: method, body: body)
+    guard let payload = reply.data else {
+      throw KitchenError("The kitchen returned an empty response.")
+    }
+    if let next = reply.state {
+      try storage.write(Data(next.utf8), to: filename)
+      if method == "DELETE" { try? prunePhotos(state: next) }
+    }
+    return Data(payload.utf8)
+  }
+
+  func checkBackup(_ data: Data) throws -> Data {
+    let reply = try evaluate(data, path: "/backup", method: "GET", body: Data())
+    guard let clean = reply.data?.data(using: .utf8) else {
+      throw KitchenError("Could not verify this kitchen.")
+    }
+    return clean
+  }
+
+  func previewKitchen(_ data: Data) throws -> Kitchen {
+    let reply = try evaluate(data, path: "/kitchen", method: "GET", body: Data())
+    guard let value = reply.data?.data(using: .utf8) else {
+      throw KitchenError("Could not read this backup.")
+    }
+    let decoder = JSONDecoder()
+    decoder.keyDecodingStrategy = .convertFromSnakeCase
+    return try decoder.decode(Kitchen.self, from: value)
+  }
+
+  private func evaluate(_ current: Data?, path: String, method: String, body: Data) throws
+    -> Envelope
+  {
+    let engine = try engine()
+    guard current?.isEmpty != true else {
+      throw KitchenError("The saved kitchen is empty. No changes were made.")
+    }
     let previous = current.map { String(decoding: $0, as: UTF8.self) } ?? ""
     let input = String(decoding: body, as: UTF8.self)
     engine.exception = nil
@@ -103,18 +138,11 @@ actor DeviceKitchen {
     }
     let reply = try JSONDecoder().decode(Envelope.self, from: Data(result.utf8))
     if let error = reply.error { throw KitchenError(error, status: reply.status ?? 400) }
-    guard let payload = reply.data else {
-      throw KitchenError("The kitchen returned an empty response.")
-    }
-    if let next = reply.state {
-      try storage.write(Data(next.utf8), to: filename)
-      if method == "DELETE" { try? prunePhotos(state: next) }
-    }
-    return Data(payload.utf8)
+    return reply
   }
 
   func exportData() throws -> Data {
-    try storage.data(filename) ?? perform("/kitchen")
+    try storage.data(filename) ?? perform("/export")
   }
   func erase() throws {
     try storage.remove(filename)
@@ -139,7 +167,7 @@ actor DeviceKitchen {
       try? prunePhotos(state: String(decoding: state, as: UTF8.self))
     }
   }
-  private func prunePhotos(state: String) throws {
+  func prunePhotos(state: String) throws {
     guard FileManager.default.fileExists(atPath: storage.root.path) else { return }
     let items = try FileManager.default.contentsOfDirectory(
       at: storage.root, includingPropertiesForKeys: nil)

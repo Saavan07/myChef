@@ -12,6 +12,16 @@
   <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
   <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
   <key>LSRequiresIPhoneOS</key><true/>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>com.saavankiran.mychef.backup</string>
+      <key>UTTypeDescription</key><string>myChef kitchen backup</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict><key>public.filename-extension</key><array><string>mychef</string></array></dict>
+    </dict>
+  </array>
   <key>NSMicrophoneUsageDescription</key><string>Say a cooking command such as next step or set a timer. The microphone only turns on when you tap Speak.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Recognize cooking commands on this iPhone while a recipe is open.</string>
   <key>MYCHEF_SERVER_URL</key><string>$(MYCHEF_SERVER_URL)</string>

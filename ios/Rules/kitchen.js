@@ -227,6 +227,12 @@ function run(state, method, path, parameters) {
     const user = state ? JSON.parse(state) : fresh();
     if (user.schema !== 1)
       throw new d.InputError("This kitchen needs a newer version of myChef.");
+    if (path === "/backup" && method === "GET") {
+      const clean = require("./restore").restore(user, fresh);
+      return JSON.stringify({ data: JSON.stringify(clean) });
+    }
+    if (path === "/export" && method === "GET")
+      return JSON.stringify({ data: JSON.stringify(user) });
     const body = JSON.parse(parameters || "{}");
     const value =
       path === "/voice"

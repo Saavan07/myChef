@@ -278,6 +278,103 @@ import XCTest
     XCTAssertTrue(imported.allowed)
     XCTAssertEqual(imported.totalCents, store.kitchen?.list?.estimate?.cents)
   }
+  func testBackupRestoresMealsFiltersPhotosAndProgressInAnotherKitchen() async throws {
+    let p = try await prepare()
+    try await store.write("/pantry", fields: ["name": "lime", "quantity": 1, "unit": "count"])
+    let path = p.path + "/cooking/" + p.entries[0].id
+    let c: Cooking = try await store.request(path)
+    let used = c.usage.map { ["key": $0.key!, "quantity": $0.quantity] as [String: Any] }
+    try await store.write(
+      path + "/finish",
+      fields: [
+        "version": 1, "pantry_revision": c.pantryRevision, "used_ingredients": used,
+        "feedback": ["notes": "Try a little lime next time."],
+      ])
+    try await store.refresh()
+    let meal = try XCTUnwrap(store.kitchen?.history.first)
+    let image = try XCTUnwrap(FoodImage.image(named: c.recipe.image)?.pngData())
+    try await store.photo(PhotoProcessor.jpeg(image), for: meal)
+    let old = try XCTUnwrap(store.kitchen?.history.first?.photo)
+    try await store.write(
+      p.path + "/cooking/" + p.entries[2].id, method: "PATCH",
+      fields: [
+        "version": 2, "step": 1, "completed": false,
+        "timer_ends_at": Int64(Date().addingTimeInterval(300).timeIntervalSince1970 * 1000),
+      ])
+    try await store.write(
+      "/preferences", fields: ["dietary_preferences": ["vegan"], "dietary_restrictions": ["soy"]])
+    let secret = "test kitchen phrase 55"
+    let bytes = try await store.device.encryptedBackup(secret)
+    XCTAssertNil(bytes.range(of: Data("Try a little lime".utf8)))
+    let another = KitchenStore(
+      storage: Sandbox(root: root.appendingPathComponent("new")),
+      server: ConnectedKitchen(server: nil))
+    await another.start()
+    let file = root.appendingPathComponent("recipe.mychef")
+    try bytes.write(to: file)
+    let check = try await another.device.inspectBackup(file, passphrase: secret)
+    XCTAssertEqual(check.settings, ["vegan", "no soy"])
+    XCTAssertEqual(check.plans, 1)
+    XCTAssertEqual(check.meals, 1)
+    XCTAssertEqual(check.items, 1)
+    XCTAssertEqual(check.photoCount, 1)
+    XCTAssertTrue(another.kitchen?.history.isEmpty == true)
+    try await another.restoreKitchen(check)
+    let newID = try XCTUnwrap(another.kitchen?.history.first?.photo)
+    XCTAssertNotEqual(newID, old)
+    let photo = try await another.device.image(newID)
+    XCTAssertNotNil(photo)
+    XCTAssertEqual(another.kitchen?.history.first?.feedback.notes, "Try a little lime next time.")
+    XCTAssertEqual(another.kitchen?.prices.first?.store, "Market")
+    XCTAssertEqual(another.plan?.progress?[p.entries[2].id]?.step, 1)
+    XCTAssertNil(another.plan?.progress?[p.entries[2].id]?.timerEndsAt)
+    let compact = try await store.device.encryptedBackup(secret, includePhotos: false)
+    let second = try await another.device.inspectBackup(compact, passphrase: secret)
+    XCTAssertEqual(second.photoCount, 0)
+    try await another.restoreKitchen(second)
+    let pruned = try await another.device.image(newID)
+    XCTAssertNil(pruned)
+    XCTAssertNil(another.kitchen?.history.first?.photo)
+    XCTAssertEqual(another.kitchen?.history.count, 1)
+  }
+
+  func testInvalidOrStaleBackupCannotReplaceCurrentData() async throws {
+    let secret = "not a real passphrase"
+    _ = try await prepare()
+    let before = try await store.device.exportData()
+    let bytes = try await store.device.encryptedBackup(secret)
+    let different = try await store.device.encryptedBackup(secret)
+    XCTAssertNotEqual(bytes, different)
+    var altered = bytes
+    altered[altered.count - 1] ^= 1
+    for (data, key) in [
+      (bytes, "different passphrase"), (altered, secret), (before, secret), (Data(), secret),
+    ] {
+      do {
+        _ = try await store.device.inspectBackup(data, passphrase: key)
+        XCTFail("Unsafe backup accepted")
+      } catch { XCTAssertTrue(error is KitchenError) }
+    }
+    let preview = try await store.device.inspectBackup(bytes, passphrase: secret)
+    let verified = try await store.device.exportData()
+    XCTAssertEqual(before, verified)
+    try await store.write("/pantry", fields: ["name": "lime", "quantity": 1, "unit": "count"])
+    do {
+      try await store.restoreKitchen(preview)
+      XCTFail("Overwrote a newer kitchen")
+    } catch { XCTAssertTrue(error is KitchenError) }
+    try await store.refresh()
+    XCTAssertEqual(store.kitchen?.pantry.first?.name, "lime")
+    XCTAssertThrowsError(try BackupCipher.encrypt(before, passphrase: "short"))
+    try Sandbox(root: root).write(Data(), to: "kitchen.json")
+    do {
+      try await store.write("/favorites/d1")
+      XCTFail("Replaced empty kitchen")
+    } catch { XCTAssertTrue(error is KitchenError) }
+    let recovery = try await store.device.inspectBackup(bytes, passphrase: secret)
+    try await store.restoreKitchen(recovery)
+    XCTAssertEqual(store.kitchen?.plans.count, 1)
+  }
   func testFailsClosedOnUnreadableState() async throws {
     let bad = Data("{\"schema\":999}".utf8)
     try Sandbox(root: root).write(bad, to: "kitchen.json")

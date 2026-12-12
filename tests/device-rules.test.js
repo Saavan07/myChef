@@ -303,3 +303,151 @@ test("offline kitchen checks revisions and keeps a meal photo through archiving"
   write("/history/" + event, {}, "DELETE");
   assert.deepEqual(request("/kitchen").history, []);
 });
+
+test("restores only recognized recipe IDs and measured data with no timers, sharing or account state", () => {
+  const request = kitchen();
+  request(
+    "/studio/save",
+    { recipe_id: "bowl.rice.chickpeas.broccoli.lemon" },
+    "POST",
+  );
+  request(
+    "/preferences",
+    { dietary_preferences: ["vegan"], dietary_restrictions: ["soy"] },
+    "POST",
+  );
+  request("/pantry", { name: "rice", quantity: 1, unit: "cup" }, "POST");
+  const p = request(
+    "/meal-plan/generate",
+    {
+      recipe_id: "bowl.rice.chickpeas.broccoli.lemon",
+      start_date: "2026-12-14",
+      days: 4,
+      pattern: "cclc",
+      leftovers: true,
+      max_minutes: 35,
+      servings: 2,
+    },
+    "POST",
+  );
+  const path = "/meal-plans/" + p.id + "/cooking/" + p.entries[0].id;
+  request(
+    path,
+    {
+      version: 1,
+      step: 1,
+      completed: false,
+      timer_ends_at: Date.now() + 60000,
+    },
+    "PATCH",
+  );
+  const source = request("/export");
+  const safe = request("/backup");
+  assert.equal(safe.meal_plans[0].progress[p.entries[0].id].step, 1);
+  assert.equal(
+    safe.meal_plans[0].progress[p.entries[0].id].timer_ends_at,
+    null,
+  );
+  assert.deepEqual(safe.favorites, source.favorites);
+  assert.deepEqual(safe.kitchen.recipes, source.kitchen.recipes);
+  assert.deepEqual(safe.pantry, source.pantry);
+  assert.deepEqual(request("/export"), source);
+  const { restore } = require("../ios/Rules/restore");
+  const fresh = kitchen()("/export");
+  const normalize = (raw) => restore(raw, () => structuredClone(fresh));
+  const contaminated = structuredClone(source);
+  Object.assign(contaminated, {
+    username: "external",
+    session: "token",
+    circle: { people: ["user"] },
+  });
+  contaminated.meal_plans[0].entries[0].steps = ["Injected instructions"];
+  contaminated.kitchen.helper_receipts = ["foo"];
+  assert.deepEqual(normalize(contaminated), safe);
+  for (const breakRecord of [
+    (u) => (u.schema = 3),
+    (u) => (u.dietary_preferences = ["invalid"]),
+    (u) => (u.kitchen.recipes = ["not-a-real-dish"]),
+    (u) => (u.kitchen.prices = [null]),
+    (u) => (u.photos[Object.keys(u.meal_plans[0].progress)[0]] = "../../file"),
+    (u) => (u.meal_plans[0].progress[p.entries[0].id].step = 200),
+    (u) =>
+      (u.meal_plans[0].entries[2].source_entry_id =
+        u.meal_plans[0].entries[0].id),
+    (u) => (u.meal_plans[0].entries[2].date = "2026-12-19"),
+    (u) => (u.meal_plans[0].entries[1].recipe_id = "unknown"),
+    (u) => u.meal_plans.push(u.meal_plans[0]),
+    (u) => (u.meal_plans[0].entries[0].id = "../../file"),
+    (u) => (u.pantry[0].quantity = -2),
+    (u) => (u.pantry[0].unit = "invalid"),
+  ]) {
+    const bad = structuredClone(source);
+    breakRecord(bad);
+    assert.throws(() => normalize(bad));
+  }
+});
+
+test("archived meals, purchase records, photos and undo information survive a kitchen backup", () => {
+  const local = kitchen();
+  const p = local(
+    "/meal-plan/generate",
+    {
+      start_date: "2026-12-14",
+      days: 2,
+      leftovers: true,
+      recipe_id: "d1",
+      max_minutes: 35,
+      servings: 2,
+    },
+    "POST",
+  );
+  const root = "/meal-plans/" + p.id;
+  const rice = local("/kitchen").list.shopping_list_items.find(
+    (i) => i.name === "rice",
+  );
+  local(
+    root + "/shopping-list",
+    { version: 1, key: rice.key, checked: true },
+    "PATCH",
+  );
+  const before = local("/kitchen");
+  local(
+    root + "/purchases",
+    {
+      version: p.version,
+      operation_id: randomUUID(),
+      pantry_revision: before.pantry_revision,
+      items: [{ key: rice.key, quantity: 3 }],
+    },
+    "POST",
+  );
+  const path = root + "/cooking/" + p.entries[0].id;
+  const data = local(path);
+  local(
+    path + "/finish",
+    {
+      version: 1,
+      pantry_revision: data.pantry_revision,
+      used_ingredients: data.usage.map((i) => ({
+        key: i.key,
+        quantity: i.quantity,
+      })),
+      feedback: { notes: "Cook the rice ahead." },
+    },
+    "POST",
+  );
+  const photo = randomUUID();
+  local("/history/" + p.entries[0].id + "/photo", { revision: photo }, "PUT");
+  let checked = local("/backup");
+  assert.equal(checked.meal_plans[0].purchases[0].items[0].quantity, 3);
+  assert.equal(
+    checked.meal_plans[0].completions[p.entries[0].id].deducted[0].quantity,
+    2,
+  );
+  assert.equal(checked.photos[p.entries[0].id], photo);
+  local(root, { version: 2 }, "DELETE");
+  checked = local("/backup");
+  assert.equal(checked.meal_plans.length, 0);
+  assert.equal(checked.archive[0].feedback.notes, "Cook the rice ahead.");
+  assert.equal(checked.photos[p.entries[0].id], photo);
+});
